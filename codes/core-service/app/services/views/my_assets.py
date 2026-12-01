@@ -45,6 +45,7 @@ from app.services.assets_math import (
     summarize_expenses,
     summarize_holdings,
 )
+from app.services.bank_projection import project_bank_accounts
 from app.services.stock_projection import project_stock_accounts
 
 
@@ -68,14 +69,23 @@ def build_my_assets(db: Session, user: User) -> MyAssetsViewOut:
         rates=rates,
         today=today,
     )
+    bank = project_bank_accounts(
+        db,
+        user.id,
+        accounts,
+        display_currency=display,
+        rates=rates,
+        today=today,
+    )
+    projected_account_ids = stock.account_ids | bank.account_ids
 
-    # Stock ledger is the source of truth for projected broker accounts — skip
+    # Stock/bank ledgers are the source of truth for projected accounts — skip
     # any leftover asset_holdings on those accounts so cards/summary do not double-count.
     book_lines: list[BookLine] = []
     view_holdings: list[AssetHoldingViewOut] = []
     holding_ids_for_adjustments: list = []
     for row in holdings:
-        if str(row.account_id) in stock.account_ids:
+        if str(row.account_id) in projected_account_ids:
             continue
         holding_ids_for_adjustments.append(row.id)
         display_minor = convert_minor(row.amount_minor, row.currency, display, rates)
@@ -113,7 +123,9 @@ def build_my_assets(db: Session, user: User) -> MyAssetsViewOut:
             )
         )
     view_holdings.extend(stock.holdings)
+    view_holdings.extend(bank.holdings)
     book_lines.extend(stock.lines)
+    book_lines.extend(bank.lines)
     view_holdings.sort(
         key=lambda row: (*category_sort_key(row.kind, row.category), row.name.casefold(), row.id)
     )
@@ -147,7 +159,12 @@ def build_my_assets(db: Session, user: User) -> MyAssetsViewOut:
             )
         )
     expense_summary = summarize_expenses(expense_lines)
-    fx_incomplete = summary.fx_incomplete or expense_summary.fx_incomplete or stock.fx_incomplete
+    fx_incomplete = (
+        summary.fx_incomplete
+        or expense_summary.fx_incomplete
+        or stock.fx_incomplete
+        or bank.fx_incomplete
+    )
     months = None
     if not fx_incomplete:
         months = coverage_months(summary.emergency_cash_minor, expense_summary.monthly_running_minor)
@@ -163,6 +180,7 @@ def build_my_assets(db: Session, user: User) -> MyAssetsViewOut:
         for row in list_holding_adjustments(db, holding_ids_for_adjustments)
     ]
     adjustments.extend(stock.adjustments)
+    adjustments.extend(bank.adjustments)
     series = net_worth_series(
         book_lines,
         adjustments,
@@ -177,7 +195,9 @@ def build_my_assets(db: Session, user: User) -> MyAssetsViewOut:
         today=today,
     )
     change_ats = sorted(
-        {point.recorded_at for point in adjustments} | set(stock.change_ats)
+        {point.recorded_at for point in adjustments}
+        | set(stock.change_ats)
+        | set(bank.change_ats)
     )
     groups = _groups(group_totals, view_holdings)
     expense_groups = _expense_groups(expense_summary.groups, view_expenses)
