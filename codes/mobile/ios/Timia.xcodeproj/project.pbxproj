@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1F19FC7D4AC14065B70023E1 /* CalendarCulture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E6019F3F8A3434F806EAC8D /* CalendarCulture.swift */; };
+		4DA5F6AA19544C1D9019F72F /* TodoDragDelete.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22980702CB16486A810789E5 /* TodoDragDelete.swift */; };
+		651A01A0C1BF413CA638B752 /* CalendarCultureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0AFAC3FB64F45768F057E70 /* CalendarCultureTests.swift */; };
+		519D890CAEDE42A88326668C /* TodoDragDeleteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F13CACE02294592BEE40525 /* TodoDragDeleteTests.swift */; };
+		FB8480BD3C7A40E6B1E43E97 /* solar-terms.json in Resources */ = {isa = PBXBuildFile; fileRef = C25706E9983A46C69E15956D /* solar-terms.json */; };
 		00E00DC5CAF2FD719CF365CD /* LocationChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46CA9C31948E4DEB3BF26FB9 /* LocationChip.swift */; };
 		02D08393103E9800F2643DE8 /* ScreenNotificationContentBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 088ECB8EA1F6B057C7CF606D /* ScreenNotificationContentBuilderTests.swift */; };
 		04B9DAE8AA1EEBAD69F3168E /* NotificationInboxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E28C6DDE6EBF349675104986 /* NotificationInboxView.swift */; };
@@ -186,6 +191,11 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		9E6019F3F8A3434F806EAC8D /* CalendarCulture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarCulture.swift; sourceTree = "<group>"; };
+		22980702CB16486A810789E5 /* TodoDragDelete.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodoDragDelete.swift; sourceTree = "<group>"; };
+		A0AFAC3FB64F45768F057E70 /* CalendarCultureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarCultureTests.swift; sourceTree = "<group>"; };
+		3F13CACE02294592BEE40525 /* TodoDragDeleteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodoDragDeleteTests.swift; sourceTree = "<group>"; };
+		C25706E9983A46C69E15956D /* solar-terms.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = solar-terms.json; sourceTree = "<group>"; };
 		016C053A9F4E98EC45B77450 /* StickyNoteListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickyNoteListView.swift; sourceTree = "<group>"; };
 		02A7C44F73401A44586DF4EC /* WorkspaceActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceActivityView.swift; sourceTree = "<group>"; };
 		05341B780216C57EBBF7BD95 /* TimiaLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimiaLiveActivityWidget.swift; sourceTree = "<group>"; };
@@ -443,6 +453,7 @@
 				4600E8F57F394CBF59D37A5A /* APIModelsTests.swift */,
 				A9522001B001B001B001B005 /* BackgroundWakeBudgetTests.swift */,
 				6E878601842E46C027A815D4 /* CalendarCompletedCardStyleTests.swift */,
+				A0AFAC3FB64F45768F057E70 /* CalendarCultureTests.swift */,
 				49337B559756EF8E3CD20852 /* CalendarWeekTitleTests.swift */,
 				DF9985EB8302A6BB077BD738 /* ChinaCoordinateTests.swift */,
 				B57F52762C0AE9DC40A0571A /* GzipTests.swift */,
@@ -463,6 +474,7 @@
 				28482C2888A5006EEEB5150F /* TimelineInteractionStateTests.swift */,
 				32FDE9BC3E8D715755C56FBA /* TimiaLiveActivityPaletteTests.swift */,
 				C25BA599AEBFFD9D857E6D84 /* TodoDayCoverageTests.swift */,
+				3F13CACE02294592BEE40525 /* TodoDragDeleteTests.swift */,
 				8C220B3A14481E048DEA1EAC /* WorkoutSyncRunTests.swift */,
 				4AF849B1D815510E48A053CC /* YearMonthGridTests.swift */,
 				F1A1B002A002A002A002A001 /* PhoneDisplayTests.swift */,
@@ -502,6 +514,7 @@
 			isa = PBXGroup;
 			children = (
 				87CA09AE7E6F5E3470553FAD /* CalendarCompletedCardStyle.swift */,
+				9E6019F3F8A3434F806EAC8D /* CalendarCulture.swift */,
 				640CBEBB86E49C7B642F127C /* CalendarWeekTitle.swift */,
 				E710EC18CDC42BC6E394E734 /* ChinaCoordinate.swift */,
 				BEC7223CE29790AC5D9FCF83 /* IdleCollapsePlanner.swift */,
@@ -521,6 +534,7 @@
 				A59D1513258836079792A7B7 /* TimelineIdleChrome.swift */,
 				922589B2FC33AEC4EEFAB7EF /* TimelineInteractionState.swift */,
 				BC9A43DB2DC381753D9A2830 /* TodoDayCoverage.swift */,
+				22980702CB16486A810789E5 /* TodoDragDelete.swift */,
 				17D9F94E61F9F59C3A02A1AE /* YearMonthGrid.swift */,
 			);
 			path = Schedule;
@@ -656,6 +670,7 @@
 			isa = PBXGroup;
 			children = (
 				0E37E4198B3D9197E70666E0 /* Assets.xcassets */,
+				C25706E9983A46C69E15956D /* solar-terms.json */,
 				44F0BFDABC758661990BE145 /* Info.plist */,
 				5AD00047FCA7500D64CC814D /* Timia.entitlements */,
 			);
@@ -864,6 +879,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A542917AE1DC25AC30137163 /* Assets.xcassets in Resources */,
+				FB8480BD3C7A40E6B1E43E97 /* solar-terms.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -887,6 +903,7 @@
 				F1A1B004A004A004A004A002 /* WeChatOpenSDKLogin.swift in Sources */,
 				F1A1B003A003A003A003A003 /* WeChatSDKBridge.m in Sources */,
 				52CEBD7A86BD635FDA113A8B /* CalendarCompletedCardStyle.swift in Sources */,
+				1F19FC7D4AC14065B70023E1 /* CalendarCulture.swift in Sources */,
 				896332189CE0F5B4B85E7A17 /* CalendarWeekTitle.swift in Sources */,
 				7071F19AD240C79FA2F894B9 /* ChinaCoordinate.swift in Sources */,
 				E3AC585A6D569BF7FA54D5B3 /* Data+Gzip.swift in Sources */,
@@ -962,6 +979,7 @@
 				AAB8EE3FDFB7671AB0A72B7A /* TimiaTheme.swift in Sources */,
 				1F2FA8B4FF950568DFCEDABE /* TitleBodyTextEditor.swift in Sources */,
 				4AB667730AE22CE12515095D /* TodoDayCoverage.swift in Sources */,
+				4DA5F6AA19544C1D9019F72F /* TodoDragDelete.swift in Sources */,
 				13E73DFB1F9D5E24028B5548 /* UserDirectoryView.swift in Sources */,
 				9C48E2936ED48F340148A596 /* WorkoutSyncService.swift in Sources */,
 				9EE2ED928E138EB73D7F0FC5 /* WorkoutSyncView.swift in Sources */,
@@ -1000,6 +1018,7 @@
 				F1A1B005A005A005A005A002 /* WeChatOpenSDKLoginTests.swift in Sources */,
 				F1A1B006A006A006A006A002 /* LoginMetricsTests.swift in Sources */,
 				BE8C2D7AC359161556903512 /* CalendarCompletedCardStyleTests.swift in Sources */,
+				651A01A0C1BF413CA638B752 /* CalendarCultureTests.swift in Sources */,
 				99EF5A9F15D900FF09159E79 /* CalendarWeekTitleTests.swift in Sources */,
 				FA1AA94523A37B455AF73BFD /* ChinaCoordinateTests.swift in Sources */,
 				F786EDECDCE2710DF59156D8 /* GzipTests.swift in Sources */,
@@ -1020,6 +1039,7 @@
 				32D51BF53D4B0EBBA634E34A /* TimelineInteractionStateTests.swift in Sources */,
 				A22C4012FFE7BFEF716C84CD /* TimiaLiveActivityPaletteTests.swift in Sources */,
 				56D33746245E15F6BD240D37 /* TodoDayCoverageTests.swift in Sources */,
+				519D890CAEDE42A88326668C /* TodoDragDeleteTests.swift in Sources */,
 				A9522001B001B001B001B006 /* BackgroundWakeBudgetTests.swift in Sources */,
 				10FF9010D99AB4A7E42926A5 /* WorkoutSyncRunTests.swift in Sources */,
 				84B8598F1654854A9B2E7310 /* YearMonthGridTests.swift in Sources */,
