@@ -45,10 +45,14 @@ final class TodoDragDeleteTests: XCTestCase {
         XCTAssertFalse(TodoDragDeleteMath.isHorizontalIntent(CGSize(width: 10, height: 10)))
     }
 
-    func testAxisPickYieldsVerticalTravelToScroll() {
-        XCTAssertTrue(TodoDragDeleteMath.prefersHorizontalAxis(CGSize(width: 14, height: 4)))
-        XCTAssertTrue(TodoDragDeleteMath.prefersHorizontalAxis(CGSize(width: 10, height: 10)))
-        XCTAssertFalse(TodoDragDeleteMath.prefersHorizontalAxis(CGSize(width: 4, height: 14)))
+    func testVerticalIntentUsesSameRatioAsHorizontal() {
+        XCTAssertTrue(TodoDragDeleteMath.isVerticalIntent(CGSize(width: 10, height: 20)))
+        XCTAssertTrue(TodoDragDeleteMath.isVerticalIntent(CGSize(width: 5, height: -30)))
+        XCTAssertFalse(TodoDragDeleteMath.isVerticalIntent(CGSize(width: 20, height: 10)))
+        XCTAssertFalse(TodoDragDeleteMath.isVerticalIntent(CGSize(width: 10, height: 10)))
+        // Ambiguous samples stay undecided until one axis wins the ratio.
+        XCTAssertFalse(TodoDragDeleteMath.isHorizontalIntent(CGSize(width: 12, height: 11)))
+        XCTAssertFalse(TodoDragDeleteMath.isVerticalIntent(CGSize(width: 12, height: 11)))
     }
 
     func testTrashFrameSitsAboveDockCentered() {

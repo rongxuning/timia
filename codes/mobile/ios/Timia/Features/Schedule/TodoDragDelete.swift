@@ -28,9 +28,11 @@ enum TodoCardGestureMode: Equatable {
     case idle
     /// Finger down; long-press timer may still be running.
     case pending
-    /// Moved past slop with horizontal bias — swipe owns the touch.
+    /// Past slop; long-press/tap cancelled; waiting for clear horizontal or vertical intent.
+    case deciding
+    /// Clear horizontal intent — swipe owns the touch.
     case swipe
-    /// Moved past slop vertically — long-press/tap cancelled; list scroll may continue.
+    /// Clear vertical intent — list/date scroll; card gestures done for this touch.
     case yielded
     /// Long-press fired — drag-to-delete owns the touch.
     case drag
@@ -76,9 +78,8 @@ enum TodoDragDeleteMath {
         abs(translation.width) > abs(translation.height) * horizontalIntentRatio
     }
 
-    /// Axis pick once travel exceeds `moveSlop` (horizontal → swipe, else → yield to scroll).
-    static func prefersHorizontalAxis(_ translation: CGSize) -> Bool {
-        abs(translation.width) >= abs(translation.height)
+    static func isVerticalIntent(_ translation: CGSize) -> Bool {
+        abs(translation.height) > abs(translation.width) * horizontalIntentRatio
     }
 
     /// Idle dock height from the physical bottom through the mode/tool capsules.

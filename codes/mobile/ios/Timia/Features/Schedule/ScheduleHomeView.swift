@@ -5287,12 +5287,10 @@ struct SwipeTaskCard: View {
             break
         case .pending:
             guard TodoDragDeleteMath.exceedsMoveSlop(value.translation) else { return }
-            if TodoDragDeleteMath.prefersHorizontalAxis(value.translation) {
-                commitToSwipe()
-                applySwipeTranslation(value.translation)
-            } else {
-                yieldToScroll()
-            }
+            enterDeciding()
+            resolveDeciding(value.translation)
+        case .deciding:
+            resolveDeciding(value.translation)
         case .swipe:
             applySwipeTranslation(value.translation)
         case .drag:
@@ -5307,8 +5305,11 @@ struct SwipeTaskCard: View {
         touchStartedAt = nil
 
         switch mode {
-        case .idle, .yielded:
+        case .idle:
+            break
+        case .yielded:
             touchMode = .idle
+            onHorizontalDragActive(false)
         case .pending:
             touchMode = .idle
             onHorizontalDragActive(false)
@@ -5316,6 +5317,10 @@ struct SwipeTaskCard: View {
             if TodoDragDeleteMath.shouldRecognizeTap(elapsed: elapsed, translation: value.translation) {
                 onTap()
             }
+        case .deciding:
+            touchMode = .idle
+            onHorizontalDragActive(false)
+            resetDragTranslation()
         case .swipe:
             touchMode = .idle
             finishSwipe(with: value.translation)
@@ -5339,16 +5344,29 @@ struct SwipeTaskCard: View {
         }
     }
 
-    private func commitToSwipe() {
+    private func enterDeciding() {
         cancelPendingLongPress()
+        touchMode = .deciding
+    }
+
+    private func resolveDeciding(_ translation: CGSize) {
+        if TodoDragDeleteMath.isHorizontalIntent(translation) {
+            commitToSwipe()
+            applySwipeTranslation(translation)
+        } else if TodoDragDeleteMath.isVerticalIntent(translation) {
+            yieldToScroll()
+        }
+    }
+
+    private func commitToSwipe() {
         touchMode = .swipe
     }
 
     private func yieldToScroll() {
-        cancelPendingLongPress()
         touchMode = .yielded
         dragTranslation = 0
-        onHorizontalDragActive(false)
+        // Keep date-swipe suppressed until finger-up (false only arms a 0.3s grace).
+        onHorizontalDragActive(true)
     }
 
     private func applySwipeTranslation(_ translation: CGSize) {
@@ -5408,7 +5426,7 @@ struct SwipeTaskCard: View {
         switch touchMode {
         case .idle:
             break
-        case .pending, .yielded:
+        case .pending, .deciding, .yielded:
             cancelPendingLongPress()
             touchMode = .idle
             touchStartedAt = nil
