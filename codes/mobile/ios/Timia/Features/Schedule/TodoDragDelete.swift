@@ -25,7 +25,8 @@ struct ScheduleRootSizePreferenceKey: PreferenceKey {
 
 /// Geometry and session helpers for Todo-mode long-press → drag-to-trash delete.
 enum TodoDragDeleteMath {
-    static let longPressDuration: TimeInterval = 0.35
+    /// Longer than a normal tap so completion / open-detail still fire reliably.
+    static let longPressDuration: TimeInterval = 0.55
     /// Matches `SwipeTaskCard.horizontalIntentRatio` — horizontal wins over lift.
     static let horizontalIntentRatio: CGFloat = 1.25
     static let trashDiameter: CGFloat = 64
@@ -33,7 +34,7 @@ enum TodoDragDeleteMath {
     static let trashGapAboveDock: CGFloat = 18
     /// Extra hit padding around the trash circle while dragging.
     static let trashHitExpansion: CGFloat = 14
-    static let liftScale: CGFloat = 1.04
+    static let liftScale: CGFloat = 1.02
     static let dropScale: CGFloat = 0.12
     static let dropAnimationDuration: TimeInterval = 0.28
     static let cancelAnimationDuration: TimeInterval = 0.22
@@ -79,6 +80,8 @@ enum TodoDragDeletePhase: Equatable {
 
 struct TodoDragDeleteSession: Equatable {
     let task: ScheduleTask
+    /// Matches the live row subtitle (`todoTimeRange`), not project name.
+    let subtitle: String
     let originFrame: CGRect
     var translation: CGSize = .zero
     var scale: CGFloat = TodoDragDeleteMath.liftScale
@@ -91,6 +94,53 @@ struct TodoDragDeleteSession: Equatable {
     }
 }
 
+/// Closed `trash.fill` vs open-lid glyph when the dragged card is over the zone.
+struct TodoTrashGlyph: View {
+    var isOpen: Bool
+
+    var body: some View {
+        ZStack {
+            Image(systemName: "trash.fill")
+                .font(.system(size: 22, weight: .semibold))
+                .opacity(isOpen ? 0 : 1)
+
+            openLidTrash
+                .opacity(isOpen ? 1 : 0)
+        }
+        .frame(width: 28, height: 28)
+        .foregroundStyle(.white)
+        .accessibilityHidden(true)
+    }
+
+    /// White open-lid can matching the delete-zone reference (lid tilted up-left).
+    private var openLidTrash: some View {
+        ZStack(alignment: .top) {
+            // Lid + handle, hinged on the leading edge.
+            VStack(spacing: 2) {
+                Capsule()
+                    .frame(width: 7, height: 2)
+                RoundedRectangle(cornerRadius: 1, style: .continuous)
+                    .frame(width: 22, height: 3)
+            }
+            .rotationEffect(.degrees(-32), anchor: .leading)
+            .offset(x: -1, y: -1)
+
+            // Bucket body with two vertical ribs.
+            ZStack {
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .frame(width: 18, height: 15)
+                HStack(spacing: 5) {
+                    Capsule().frame(width: 1.6, height: 9)
+                    Capsule().frame(width: 1.6, height: 9)
+                }
+                .foregroundStyle(Color(hex: "#EF4444"))
+            }
+            .padding(.top, 8)
+        }
+        .frame(width: 28, height: 28)
+    }
+}
+
 /// Red circular trash target shown above the bottom schedule dock while a card is lifted.
 struct TodoDeleteDropZone: View {
     let isHot: Bool
@@ -98,16 +148,27 @@ struct TodoDeleteDropZone: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(Color(hex: "#EF4444").opacity(isHot ? 1 : 0.92))
-                .shadow(color: Color(hex: "#EF4444").opacity(isHot ? 0.45 : 0.28), radius: isHot ? 16 : 10, y: 4)
-            Image(systemName: "trash.fill")
-                .font(.system(size: isHot ? 26 : 22, weight: .semibold))
-                .foregroundStyle(.white)
+                .fill(Color(hex: "#EF4444"))
+                .shadow(color: Color(hex: "#EF4444").opacity(0.28), radius: 10, y: 4)
+            TodoTrashGlyph(isOpen: isHot)
         }
         .frame(width: TodoDragDeleteMath.trashDiameter, height: TodoDragDeleteMath.trashDiameter)
-        .scaleEffect(isHot ? 1.12 : 1)
+        .overlay(alignment: .top) {
+            Text("松手即可删除")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Color(hex: "#EF4444"), in: Capsule())
+                .opacity(isHot ? 1 : 0)
+                .fixedSize()
+                .offset(y: TodoDragDeleteMath.trashDiameter + 8)
+                .accessibilityHidden(!isHot)
+        }
+        // Icon / caption swap only — no scale pulse (that felt hitchy while dragging).
+        .animation(.easeOut(duration: 0.12), value: isHot)
         .accessibilityIdentifier("todo-delete-dropzone")
-        .accessibilityLabel("删除任务")
+        .accessibilityLabel(isHot ? "松手即可删除" : "删除任务")
     }
 }
 
@@ -123,9 +184,10 @@ struct TodoDragDeleteOverlay: View {
     }
 
     var body: some View {
+        // Sized to the measured schedule root — do not use ignoresSafeArea Color
+        // as a ZStack child (that expands the parent and desyncs lift geometry).
         ZStack {
-            Color.black.opacity(session.phase == .dropping ? 0.12 : 0.06)
-                .ignoresSafeArea()
+            Color.black.opacity(session.phase == .dropping ? 0.1 : 0.04)
                 .allowsHitTesting(false)
 
             TodoDeleteDropZone(isHot: session.isOverTrash)
@@ -140,8 +202,15 @@ struct TodoDragDeleteOverlay: View {
                     x: session.originFrame.midX + session.translation.width,
                     y: session.originFrame.midY + session.translation.height
                 )
+                // Follow the finger without implicit animation lag.
+                .transaction { transaction in
+                    if session.phase == .dragging || session.phase == .lifting {
+                        transaction.animation = nil
+                    }
+                }
                 .allowsHitTesting(false)
         }
+        .frame(width: containerSize.width, height: containerSize.height)
         .allowsHitTesting(false)
     }
 
@@ -157,7 +226,7 @@ struct TodoDragDeleteOverlay: View {
                 Text(session.task.title)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(2)
-                Text(session.task.projectName)
+                Text(session.subtitle)
                     .font(.caption)
                     .lineLimit(1)
                     .opacity(0.78)
@@ -184,7 +253,7 @@ struct TodoDragDeleteOverlay: View {
                 .padding(.vertical, 8)
         }
         .clipShape(RoundedRectangle(cornerRadius: 14))
-        .shadow(color: TimiaTheme.shadow.opacity(0.55), radius: 18, y: 10)
+        .shadow(color: TimiaTheme.shadow.opacity(0.35), radius: 10, y: 6)
     }
 
     private var statusSymbol: String {
