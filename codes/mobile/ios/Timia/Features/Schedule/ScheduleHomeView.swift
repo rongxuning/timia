@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct SchedulePriorityStyle {
     let background: Color
@@ -147,6 +148,7 @@ struct ScheduleHomeView: View {
 
     @EnvironmentObject private var session: AppSession
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @State private var contentMode: ContentMode = .todo
     @State private var range: CalendarRange = .day
@@ -189,6 +191,8 @@ struct ScheduleHomeView: View {
     @State private var mapRefreshNonce = 0
     /// Face ID phones reserve ~34pt. Used until the key window reports a real inset.
     @State private var bottomSafeInset: CGFloat = 34
+    @State private var todoDragDelete: TodoDragDeleteSession?
+    @State private var scheduleRootSize: CGSize = .zero
 
     var body: some View {
         ZStack {
@@ -248,6 +252,12 @@ struct ScheduleHomeView: View {
                             },
                             onSelectDate: selectDate,
                             updatingTaskIds: updatingTodoTaskIds,
+                            liftEnabled: !voiceDock.isActive,
+                            liftedTaskId: todoDragDelete?.task.id,
+                            onLiftBegan: beginTodoDragDelete,
+                            onLiftMoved: moveTodoDragDelete,
+                            onLiftEnded: endTodoDragDelete,
+                            onLiftCancelled: cancelTodoDragDelete,
                             onToggleCompletion: { task in
                                 let nextStatus = task.status == "todo" || task.status == "doing" ? "done" : "todo"
                                 Task { await updateTodoTaskStatus(task, status: nextStatus) }
@@ -281,6 +291,17 @@ struct ScheduleHomeView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
+            if let todoDragDelete, scheduleRootSize != .zero {
+                TodoDragDeleteOverlay(
+                    session: todoDragDelete,
+                    safeAreaBottom: bottomSafeInset,
+                    colorScheme: colorScheme,
+                    containerSize: scheduleRootSize
+                )
+                .zIndex(20)
+                .transition(.opacity)
+            }
+
             if let errorTip {
                 Text(errorTip)
                     .font(.subheadline.weight(.semibold))
@@ -294,6 +315,16 @@ struct ScheduleHomeView: View {
                     .zIndex(10)
             }
         }
+        .coordinateSpace(name: "scheduleRoot")
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: ScheduleRootSizePreferenceKey.self,
+                    value: proxy.size
+                )
+            }
+        }
+        .onPreferenceChange(ScheduleRootSizePreferenceKey.self) { scheduleRootSize = $0 }
         // Background stays a modifier so its ignoresSafeArea does not become a
         // ZStack child and stretch the layout on its own.
         .background(TimiaTheme.surface.ignoresSafeArea())
@@ -1511,6 +1542,163 @@ struct ScheduleHomeView: View {
             showTip(error.localizedDescription)
         }
         updatingTodoTaskIds.remove(task.id)
+    }
+
+    private func beginTodoDragDelete(task: ScheduleTask, frame: CGRect) {
+        guard !voiceDock.isActive else { return }
+        withAnimation(reduceMotion ? .easeOut(duration: 0.12) : .snappy(duration: 0.2)) {
+            todoDragDelete = TodoDragDeleteSession(task: task, originFrame: frame)
+        }
+    }
+
+    private func moveTodoDragDelete(translation: CGSize, location: CGPoint) {
+        guard var session = todoDragDelete,
+              session.phase == .lifting || session.phase == .dragging else { return }
+        session.phase = .dragging
+        session.translation = translation
+        let trash = TodoDragDeleteMath.trashFrame(
+            containerSize: scheduleRootSize,
+            safeAreaBottom: bottomSafeInset
+        )
+        let wasHot = session.isOverTrash
+        session.isOverTrash = TodoDragDeleteMath.isOverTrash(point: location, trashFrame: trash)
+            || TodoDragDeleteMath.isOverTrash(
+                point: TodoDragDeleteMath.cardCenter(originFrame: session.originFrame, translation: translation),
+                trashFrame: trash
+            )
+        todoDragDelete = session
+        if session.isOverTrash, !wasHot {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+    }
+
+    private func endTodoDragDelete(translation: CGSize, location: CGPoint) {
+        guard var session = todoDragDelete else { return }
+        let trash = TodoDragDeleteMath.trashFrame(
+            containerSize: scheduleRootSize,
+            safeAreaBottom: bottomSafeInset
+        )
+        let overTrash = TodoDragDeleteMath.isOverTrash(point: location, trashFrame: trash)
+            || TodoDragDeleteMath.isOverTrash(
+                point: TodoDragDeleteMath.cardCenter(originFrame: session.originFrame, translation: translation),
+                trashFrame: trash
+            )
+        if overTrash {
+            let target = CGSize(
+                width: trash.midX - session.originFrame.midX,
+                height: trash.midY - session.originFrame.midY
+            )
+            session.phase = .dropping
+            session.isOverTrash = true
+            session.translation = translation
+            todoDragDelete = session
+            let task = session.task
+            let duration = reduceMotion ? 0.12 : TodoDragDeleteMath.dropAnimationDuration
+            var dropping = session
+            dropping.translation = target
+            dropping.scale = TodoDragDeleteMath.dropScale
+            dropping.opacity = 0
+            withAnimation(.easeIn(duration: duration)) {
+                todoDragDelete = dropping
+            }
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+                todoDragDelete = nil
+                await deleteTodoTask(task)
+            }
+        } else {
+            cancelTodoDragDeleteAnimated(from: translation)
+        }
+    }
+
+    private func cancelTodoDragDelete() {
+        guard let session = todoDragDelete else { return }
+        cancelTodoDragDeleteAnimated(from: session.translation)
+    }
+
+    private func cancelTodoDragDeleteAnimated(from translation: CGSize) {
+        guard var session = todoDragDelete else { return }
+        let duration = reduceMotion ? 0.12 : TodoDragDeleteMath.cancelAnimationDuration
+        session.phase = .cancelling
+        session.translation = translation
+        todoDragDelete = session
+        var reset = session
+        reset.translation = .zero
+        reset.scale = 1
+        reset.opacity = 1
+        reset.isOverTrash = false
+        withAnimation(.snappy(duration: duration)) {
+            todoDragDelete = reset
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+            todoDragDelete = nil
+        }
+    }
+
+    @MainActor
+    private func deleteTodoTask(_ task: ScheduleTask) async {
+        guard !updatingTodoTaskIds.contains(task.id) else { return }
+        updatingTodoTaskIds.insert(task.id)
+        let snapshotColumns = todoColumns
+        let snapshotTotals = todoTotals
+        let snapshotOverdue = overdueTasks
+        let snapshotOverdueTotal = overdueTotal
+        let snapshotFuture = futureTasks
+        let snapshotFutureTotal = futureTotal
+        let snapshotUndated = undatedTasks
+
+        withAnimation(.easeInOut(duration: reduceMotion ? 0.12 : 0.24)) {
+            removeTodoTask(task)
+        }
+
+        do {
+            _ = try await session.api.request(
+                "/workspaces/\(task.workspaceId)/projects/\(task.projectId)/items/\(task.id)",
+                method: "DELETE",
+                response: EmptyResponse.self
+            )
+            ScreenNotificationManager.shared.scheduleDidChange(api: session.api)
+        } catch {
+            withAnimation(.easeInOut(duration: reduceMotion ? 0.12 : 0.24)) {
+                todoColumns = snapshotColumns
+                todoTotals = snapshotTotals
+                overdueTasks = snapshotOverdue
+                overdueTotal = snapshotOverdueTotal
+                futureTasks = snapshotFuture
+                futureTotal = snapshotFutureTotal
+                undatedTasks = snapshotUndated
+            }
+            showTip(error.localizedDescription)
+        }
+        updatingTodoTaskIds.remove(task.id)
+    }
+
+    private func removeTodoTask(_ task: ScheduleTask) {
+        if todoColumns[task.status]?.contains(where: { $0.id == task.id }) == true {
+            todoColumns[task.status]?.removeAll { $0.id == task.id }
+            todoTotals[task.status] = max((todoTotals[task.status] ?? 1) - 1, 0)
+        } else {
+            for status in ["todo", "doing", "done", "archived"] {
+                guard todoColumns[status]?.contains(where: { $0.id == task.id }) == true else { continue }
+                todoColumns[status]?.removeAll { $0.id == task.id }
+                todoTotals[status] = max((todoTotals[status] ?? 1) - 1, 0)
+                break
+            }
+        }
+        if overdueTasks.contains(where: { $0.id == task.id }) {
+            overdueTasks.removeAll { $0.id == task.id }
+            overdueTotal = max(overdueTotal - 1, overdueTasks.count)
+        }
+        if futureTasks.contains(where: { $0.id == task.id }) {
+            futureTasks.removeAll { $0.id == task.id }
+            futureTotal = max(futureTotal - 1, futureTasks.count)
+        }
+        undatedTasks.removeAll { $0.id == task.id }
+        if selectedTask?.id == task.id {
+            selectedTask = nil
+        }
     }
 
     private func moveTodoTask(_ task: ScheduleTask, from oldStatus: String, to newStatus: String) {
@@ -4636,6 +4824,12 @@ private struct TodoScheduleView: View {
     let onLoadMoreFuture: () -> Void
     let onSelectDate: (Date) -> Void
     let updatingTaskIds: Set<String>
+    let liftEnabled: Bool
+    let liftedTaskId: String?
+    let onLiftBegan: (ScheduleTask, CGRect) -> Void
+    let onLiftMoved: (CGSize, CGPoint) -> Void
+    let onLiftEnded: (CGSize, CGPoint) -> Void
+    let onLiftCancelled: () -> Void
     let onToggleCompletion: (ScheduleTask) -> Void
     let onStatusChange: (ScheduleTask, String) -> Void
     let onPriorityChange: (ScheduleTask, String) -> Void
@@ -4704,6 +4898,7 @@ private struct TodoScheduleView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 16)
             }
+            .scrollDisabled(liftedTaskId != nil)
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .contentShape(Rectangle())
@@ -4853,6 +5048,25 @@ private struct TodoScheduleView: View {
             },
             onHorizontalDragActive: { active in
                 ignoreDateSwipeUntil = active ? .distantFuture : Date().addingTimeInterval(0.3)
+            },
+            liftEnabled: liftEnabled,
+            isLiftPlaceholder: liftedTaskId == task.id,
+            onLiftBegan: { frame in
+                revealedTaskId = nil
+                revealedEdge = nil
+                ignoreDateSwipeUntil = .distantFuture
+                onLiftBegan(task, frame)
+            },
+            onLiftMoved: { translation, location in
+                onLiftMoved(translation, location)
+            },
+            onLiftEnded: { translation, location in
+                ignoreDateSwipeUntil = Date().addingTimeInterval(0.3)
+                onLiftEnded(translation, location)
+            },
+            onLiftCancelled: {
+                ignoreDateSwipeUntil = Date().addingTimeInterval(0.3)
+                onLiftCancelled()
             }
         )
     }
@@ -4950,6 +5164,12 @@ struct SwipeTaskCard: View {
         let color: Color
     }
 
+    private enum LiftPhase: Equatable {
+        case idle
+        case armed
+        case dragging
+    }
+
     let task: ScheduleTask
     let colorScheme: ColorScheme
     let isUpdating: Bool
@@ -4960,13 +5180,22 @@ struct SwipeTaskCard: View {
     let onPriorityChange: (String) -> Void
     let onTap: () -> Void
     var onHorizontalDragActive: (Bool) -> Void = { _ in }
+    /// Todo mode only: long-press lift for drag-to-trash. Off for project lists.
+    var liftEnabled: Bool = false
+    /// True while this card is the lifted source (render as empty placeholder).
+    var isLiftPlaceholder: Bool = false
+    var onLiftBegan: ((CGRect) -> Void)? = nil
+    var onLiftMoved: ((CGSize, CGPoint) -> Void)? = nil
+    var onLiftEnded: ((CGSize, CGPoint) -> Void)? = nil
+    var onLiftCancelled: (() -> Void)? = nil
 
     @State private var dragTranslation: CGFloat = 0
     @State private var suppressCardTapUntil = Date.distantPast
+    @State private var liftPhase: LiftPhase = .idle
+    @State private var cardFrameInRoot: CGRect = .zero
 
     private let actionWidth: CGFloat = 224
     private let swipeMinimumDistance: CGFloat = 16
-    private let horizontalIntentRatio: CGFloat = 1.25
     private let cardTapSuppressionInterval: TimeInterval = 0.35
     private let cornerRadius: CGFloat = 14
     private let statusOptions = [
@@ -4982,18 +5211,93 @@ struct SwipeTaskCard: View {
         ActionOption(id: "4", label: "紧急", color: Color(hex: "#EF4444"))
     ]
 
+    private var isLiftActive: Bool {
+        liftPhase == .armed || liftPhase == .dragging || isLiftPlaceholder
+    }
+
     var body: some View {
         ZStack {
             actionBackground
             taskContent
                 .offset(x: rowOffset)
+                .opacity(isLiftPlaceholder ? 0 : 1)
                 .simultaneousGesture(swipeGesture)
+                // Long-press only succeeds if the finger stays still; a left/right
+                // swipe fails LongPress and leaves status/priority swipe intact.
+                .gesture(liftGesture, isEnabled: liftEnabled && !isUpdating)
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: TodoCardFramePreferenceKey.self,
+                    value: proxy.frame(in: .named("scheduleRoot"))
+                )
+            }
+        }
+        .onPreferenceChange(TodoCardFramePreferenceKey.self) { cardFrameInRoot = $0 }
         .accessibilityElement(children: .contain)
         .onChange(of: revealedEdge) { _, _ in
             dragTranslation = 0
         }
+        .onChange(of: isLiftPlaceholder) { _, placeholder in
+            if !placeholder, liftPhase != .idle {
+                liftPhase = .idle
+            }
+        }
+    }
+
+    private var liftGesture: some Gesture {
+        LongPressGesture(minimumDuration: TodoDragDeleteMath.longPressDuration)
+            .sequenced(
+                before: DragGesture(minimumDistance: 0, coordinateSpace: .named("scheduleRoot"))
+            )
+            .onChanged { value in
+                switch value {
+                case .first(true):
+                    guard liftPhase == .idle else { return }
+                    beginLift()
+                case .second(true, let drag?):
+                    guard liftPhase == .armed || liftPhase == .dragging else { return }
+                    liftPhase = .dragging
+                    onLiftMoved?(drag.translation, drag.location)
+                default:
+                    break
+                }
+            }
+            .onEnded { value in
+                defer {
+                    if liftPhase != .idle {
+                        liftPhase = .idle
+                    }
+                    onHorizontalDragActive(false)
+                }
+                switch value {
+                case .second(true, let drag?):
+                    guard liftPhase == .armed || liftPhase == .dragging else {
+                        onLiftCancelled?()
+                        return
+                    }
+                    onLiftEnded?(drag.translation, drag.location)
+                default:
+                    if liftPhase != .idle {
+                        onLiftCancelled?()
+                    }
+                }
+            }
+    }
+
+    private func beginLift() {
+        liftPhase = .armed
+        if revealedEdge != nil {
+            withAnimation(.easeOut(duration: 0.15)) {
+                onReveal(nil)
+            }
+        }
+        dragTranslation = 0
+        onHorizontalDragActive(true)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        onLiftBegan?(cardFrameInRoot)
     }
 
     private var taskContent: some View {
@@ -5152,6 +5456,8 @@ struct SwipeTaskCard: View {
     private var swipeGesture: some Gesture {
         DragGesture(minimumDistance: swipeMinimumDistance, coordinateSpace: .local)
             .onChanged { value in
+                // Lift owns the touch after a successful long-press; don't fight it.
+                guard !isLiftActive else { return }
                 guard isHorizontalSwipe(value.translation) else {
                     dragTranslation = 0
                     return
@@ -5162,6 +5468,7 @@ struct SwipeTaskCard: View {
                 dragTranslation = value.translation.width
             }
             .onEnded { value in
+                guard !isLiftActive else { return }
                 defer { onHorizontalDragActive(false) }
                 guard isHorizontalSwipe(value.translation) else {
                     resetDragTranslation()
@@ -5183,7 +5490,7 @@ struct SwipeTaskCard: View {
     }
 
     private func isHorizontalSwipe(_ translation: CGSize) -> Bool {
-        abs(translation.width) > abs(translation.height) * horizontalIntentRatio
+        TodoDragDeleteMath.isHorizontalIntent(translation)
     }
 
     private var shouldSuppressCardTap: Bool {
