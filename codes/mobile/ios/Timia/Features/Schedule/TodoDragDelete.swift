@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Card frame in the `scheduleRoot` coordinate space (for lift overlay alignment).
 struct TodoCardFramePreferenceKey: PreferenceKey {
-    static var defaultValue: CGRect = .zero
+    static let defaultValue: CGRect = .zero
 
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
         let next = nextValue()
@@ -13,7 +13,7 @@ struct TodoCardFramePreferenceKey: PreferenceKey {
 }
 
 struct ScheduleRootSizePreferenceKey: PreferenceKey {
-    static var defaultValue: CGSize = .zero
+    static let defaultValue: CGSize = .zero
 
     static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
         let next = nextValue()
