@@ -2,14 +2,18 @@ import solarTerms from "@/data/solar-terms.json";
 
 const solarTermByDate = solarTerms as Record<string, string>;
 
+/** Match shared solar-term civil days (Asia/Shanghai). */
+const SHANGHAI = "Asia/Shanghai";
+
 const lunarDateFormatter = new Intl.DateTimeFormat("zh-CN-u-ca-chinese", {
   month: "short",
   day: "numeric",
+  timeZone: SHANGHAI,
 });
 
-function parseLocalDateKey(dateKey: string): Date {
-  const [y, m, d] = dateKey.split("-").map(Number);
-  return new Date(y, m - 1, d);
+/** Interpret `YYYY-MM-DD` as a Shanghai civil day (noon avoids zone-edge flips). */
+function parseShanghaiDateKey(dateKey: string): Date {
+  return new Date(`${dateKey}T12:00:00+08:00`);
 }
 
 function lunarDayName(day: number) {
@@ -23,7 +27,7 @@ function lunarDayName(day: number) {
 
 /** Lunar month + day label (e.g. 正月初一 → 正月, else 初二). */
 export function lunarDateLabel(dateKey: string): string {
-  const parts = lunarDateFormatter.formatToParts(parseLocalDateKey(dateKey));
+  const parts = lunarDateFormatter.formatToParts(parseShanghaiDateKey(dateKey));
   const month = parts.find((part) => part.type === "month")?.value ?? "";
   const day = Number(parts.find((part) => part.type === "day")?.value);
   if (!Number.isFinite(day) || day <= 0) return month;

@@ -14,7 +14,10 @@ extension EnvironmentValues {
 
 /// Lunar / solar-term secondary labels for calendar day cells.
 /// Solar terms come from the shared `solar-terms.json` (same file as Web).
+/// Civil `YYYY-MM-DD` keys are interpreted in Asia/Shanghai to match that table.
 enum CalendarCulture {
+    private static let shanghai = TimeZone(identifier: "Asia/Shanghai") ?? TimeZone(secondsFromGMT: 8 * 3600)!
+
     private static let solarTerms: [String: String] = {
         guard
             let url = Bundle.main.url(forResource: "solar-terms", withExtension: "json"),
@@ -28,7 +31,7 @@ enum CalendarCulture {
 
     private static let chineseCalendar: Calendar = {
         var calendar = Calendar(identifier: .chinese)
-        calendar.timeZone = .current
+        calendar.timeZone = shanghai
         return calendar
     }()
 
@@ -73,8 +76,10 @@ enum CalendarCulture {
     private static func gregorianDate(from dateKey: String) -> Date? {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = .current
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = shanghai
+        formatter.calendar = gregorian
+        formatter.timeZone = shanghai
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.date(from: dateKey)
     }

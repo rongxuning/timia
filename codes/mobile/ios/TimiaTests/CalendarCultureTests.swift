@@ -38,7 +38,8 @@ final class CalendarCultureTests: XCTestCase {
     }
 
     func testLeapMonthFirstDayPrefixedWithRun() {
-        // 2025-07-25 is 闰六月初一 in Asia/Shanghai Chinese calendar.
+        // Shared solar-term / lunar keys are Asia/Shanghai civil days;
+        // 2025-07-25 is 闰六月初一 in that zone regardless of device TZ.
         let label = CalendarCulture.lunarLabel(on: "2025-07-25")
         XCTAssertEqual(label, "闰六月")
     }
