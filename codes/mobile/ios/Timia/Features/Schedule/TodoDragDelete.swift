@@ -80,6 +80,8 @@ enum TodoDragDeletePhase: Equatable {
 
 struct TodoDragDeleteSession: Equatable {
     let task: ScheduleTask
+    /// Matches the live row subtitle (`todoTimeRange`), not project name.
+    let subtitle: String
     let originFrame: CGRect
     var translation: CGSize = .zero
     var scale: CGFloat = TodoDragDeleteMath.liftScale
@@ -182,9 +184,10 @@ struct TodoDragDeleteOverlay: View {
     }
 
     var body: some View {
+        // Sized to the measured schedule root — do not use ignoresSafeArea Color
+        // as a ZStack child (that expands the parent and desyncs lift geometry).
         ZStack {
             Color.black.opacity(session.phase == .dropping ? 0.1 : 0.04)
-                .ignoresSafeArea()
                 .allowsHitTesting(false)
 
             TodoDeleteDropZone(isHot: session.isOverTrash)
@@ -207,6 +210,7 @@ struct TodoDragDeleteOverlay: View {
                 }
                 .allowsHitTesting(false)
         }
+        .frame(width: containerSize.width, height: containerSize.height)
         .allowsHitTesting(false)
     }
 
@@ -222,7 +226,7 @@ struct TodoDragDeleteOverlay: View {
                 Text(session.task.title)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(2)
-                Text(session.task.projectName)
+                Text(session.subtitle)
                     .font(.caption)
                     .lineLimit(1)
                     .opacity(0.78)

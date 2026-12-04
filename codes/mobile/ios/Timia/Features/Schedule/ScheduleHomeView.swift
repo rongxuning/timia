@@ -291,17 +291,6 @@ struct ScheduleHomeView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
-            if let todoDragDelete, scheduleRootSize != .zero {
-                TodoDragDeleteOverlay(
-                    session: todoDragDelete,
-                    safeAreaBottom: bottomSafeInset,
-                    colorScheme: colorScheme,
-                    containerSize: scheduleRootSize
-                )
-                .zIndex(20)
-                .transition(.opacity)
-            }
-
             if let errorTip {
                 Text(errorTip)
                     .font(.subheadline.weight(.semibold))
@@ -313,6 +302,19 @@ struct ScheduleHomeView: View {
                     .padding(.horizontal, 28)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     .zIndex(10)
+            }
+        }
+        // Overlay modifier (not a ZStack child) so the drag scrim cannot expand layout.
+        .overlay {
+            if let todoDragDelete, scheduleRootSize != .zero {
+                TodoDragDeleteOverlay(
+                    session: todoDragDelete,
+                    safeAreaBottom: bottomSafeInset,
+                    colorScheme: colorScheme,
+                    containerSize: scheduleRootSize
+                )
+                .allowsHitTesting(false)
+                .transition(.opacity)
             }
         }
         .coordinateSpace(name: "scheduleRoot")
@@ -1558,7 +1560,11 @@ struct ScheduleHomeView: View {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            todoDragDelete = TodoDragDeleteSession(task: task, originFrame: frame)
+            todoDragDelete = TodoDragDeleteSession(
+                task: task,
+                subtitle: ScheduleFormat.todoTimeRange(task),
+                originFrame: frame
+            )
         }
     }
 
