@@ -372,6 +372,9 @@ struct ScheduleHomeView: View {
             if voiceDock.isActive {
                 voiceDock.cancel()
             }
+            if newValue != .todo {
+                cancelTodoDragDelete()
+            }
             if newValue != .stickyNote {
                 isStickyNoteEditorPresented = false
             }
@@ -389,6 +392,11 @@ struct ScheduleHomeView: View {
                 case .stickyNote:
                     break  // StickyNoteView fetches its own data
                 }
+            }
+        }
+        .onChange(of: voiceDock.isActive) { _, active in
+            if active {
+                cancelTodoDragDelete()
             }
         }
         .sheet(item: $selectedTask) { task in
@@ -1583,7 +1591,7 @@ struct ScheduleHomeView: View {
                 point: TodoDragDeleteMath.cardCenter(originFrame: session.originFrame, translation: translation),
                 trashFrame: trash
             )
-        if overTrash {
+            if overTrash {
             let target = CGSize(
                 width: trash.midX - session.originFrame.midX,
                 height: trash.midY - session.originFrame.midY
@@ -1591,13 +1599,17 @@ struct ScheduleHomeView: View {
             session.phase = .dropping
             session.isOverTrash = true
             session.translation = translation
-            todoDragDelete = session
             let task = session.task
-            let duration = reduceMotion ? 0.12 : TodoDragDeleteMath.dropAnimationDuration
+            // Remove the row before clearing the overlay so the source card
+            // never flashes back at full size between drop and list update.
+            withAnimation(.easeInOut(duration: reduceMotion ? 0.12 : 0.2)) {
+                removeTodoTask(task)
+            }
             var dropping = session
             dropping.translation = target
             dropping.scale = TodoDragDeleteMath.dropScale
             dropping.opacity = 0
+            let duration = reduceMotion ? 0.12 : TodoDragDeleteMath.dropAnimationDuration
             withAnimation(.easeIn(duration: duration)) {
                 todoDragDelete = dropping
             }
@@ -1605,7 +1617,7 @@ struct ScheduleHomeView: View {
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
                 todoDragDelete = nil
-                await deleteTodoTask(task)
+                await confirmDeleteTodoTask(task)
             }
         } else {
             cancelTodoDragDeleteAnimated(from: translation)
@@ -1613,12 +1625,12 @@ struct ScheduleHomeView: View {
     }
 
     private func cancelTodoDragDelete() {
-        guard let session = todoDragDelete else { return }
+        guard let session = todoDragDelete, session.phase != .dropping else { return }
         cancelTodoDragDeleteAnimated(from: session.translation)
     }
 
     private func cancelTodoDragDeleteAnimated(from translation: CGSize) {
-        guard var session = todoDragDelete else { return }
+        guard var session = todoDragDelete, session.phase != .dropping else { return }
         let duration = reduceMotion ? 0.12 : TodoDragDeleteMath.cancelAnimationDuration
         session.phase = .cancelling
         session.translation = translation
@@ -1633,26 +1645,17 @@ struct ScheduleHomeView: View {
         }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
-            todoDragDelete = nil
+            if todoDragDelete?.task.id == session.task.id,
+               todoDragDelete?.phase == .cancelling {
+                todoDragDelete = nil
+            }
         }
     }
 
     @MainActor
-    private func deleteTodoTask(_ task: ScheduleTask) async {
+    private func confirmDeleteTodoTask(_ task: ScheduleTask) async {
         guard !updatingTodoTaskIds.contains(task.id) else { return }
         updatingTodoTaskIds.insert(task.id)
-        let snapshotColumns = todoColumns
-        let snapshotTotals = todoTotals
-        let snapshotOverdue = overdueTasks
-        let snapshotOverdueTotal = overdueTotal
-        let snapshotFuture = futureTasks
-        let snapshotFutureTotal = futureTotal
-        let snapshotUndated = undatedTasks
-
-        withAnimation(.easeInOut(duration: reduceMotion ? 0.12 : 0.24)) {
-            removeTodoTask(task)
-        }
-
         do {
             _ = try await session.api.request(
                 "/workspaces/\(task.workspaceId)/projects/\(task.projectId)/items/\(task.id)",
@@ -1661,14 +1664,9 @@ struct ScheduleHomeView: View {
             )
             ScreenNotificationManager.shared.scheduleDidChange(api: session.api)
         } catch {
+            // Re-insert only this task; never clobber newer list state with a snapshot.
             withAnimation(.easeInOut(duration: reduceMotion ? 0.12 : 0.24)) {
-                todoColumns = snapshotColumns
-                todoTotals = snapshotTotals
-                overdueTasks = snapshotOverdue
-                overdueTotal = snapshotOverdueTotal
-                futureTasks = snapshotFuture
-                futureTotal = snapshotFutureTotal
-                undatedTasks = snapshotUndated
+                restoreTodoTask(task)
             }
             showTip(error.localizedDescription)
         }
@@ -1698,6 +1696,27 @@ struct ScheduleHomeView: View {
         undatedTasks.removeAll { $0.id == task.id }
         if selectedTask?.id == task.id {
             selectedTask = nil
+        }
+    }
+
+    private func restoreTodoTask(_ task: ScheduleTask) {
+        let status = task.status
+        if todoColumns[status]?.contains(where: { $0.id == task.id }) != true {
+            todoColumns[status, default: []].insert(task, at: 0)
+            todoTotals[status] = (todoTotals[status] ?? 0) + 1
+        }
+        if isTodoTaskOverdue(task), overdueTasks.contains(where: { $0.id == task.id }) != true {
+            overdueTasks.insert(task, at: 0)
+            overdueTotal += 1
+        }
+        if isTodoTaskFuture(task), futureTasks.contains(where: { $0.id == task.id }) != true {
+            futureTasks.insert(task, at: 0)
+            futureTotal += 1
+        }
+        if isTodoTaskUndated(task),
+           (task.status == "todo" || task.status == "doing"),
+           undatedTasks.contains(where: { $0.id == task.id }) != true {
+            undatedTasks.insert(task, at: 0)
         }
     }
 
@@ -5193,6 +5212,8 @@ struct SwipeTaskCard: View {
     @State private var suppressCardTapUntil = Date.distantPast
     @State private var liftPhase: LiftPhase = .idle
     @State private var cardFrameInRoot: CGRect = .zero
+    /// Resets when the sequenced lift gesture ends *or is cancelled* (unlike onEnded).
+    @GestureState private var liftFingerDown = false
 
     private let actionWidth: CGFloat = 224
     private let swipeMinimumDistance: CGFloat = 16
@@ -5222,9 +5243,12 @@ struct SwipeTaskCard: View {
                 .offset(x: rowOffset)
                 .opacity(isLiftPlaceholder ? 0 : 1)
                 .simultaneousGesture(swipeGesture)
-                // Long-press only succeeds if the finger stays still; a left/right
-                // swipe fails LongPress and leaves status/priority swipe intact.
-                .gesture(liftGesture, isEnabled: liftEnabled && !isUpdating)
+                // simultaneous so LongPress can arm over the card Buttons; a
+                // moving finger still fails LongPress and leaves swipe intact.
+                .simultaneousGesture(
+                    liftGesture,
+                    including: (liftEnabled && !isUpdating) ? .all : .none
+                )
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
         .background {
@@ -5245,6 +5269,20 @@ struct SwipeTaskCard: View {
                 liftPhase = .idle
             }
         }
+        .onChange(of: liftEnabled) { _, enabled in
+            guard !enabled else { return }
+            finishLiftIfStuck()
+        }
+        .onChange(of: liftFingerDown) { _, active in
+            guard !active else { return }
+            // Defer so a normal onEnded can clear liftPhase first.
+            DispatchQueue.main.async {
+                finishLiftIfStuck()
+            }
+        }
+        .onDisappear {
+            finishLiftIfStuck()
+        }
     }
 
     private var liftGesture: some Gesture {
@@ -5252,6 +5290,9 @@ struct SwipeTaskCard: View {
             .sequenced(
                 before: DragGesture(minimumDistance: 0, coordinateSpace: .named("scheduleRoot"))
             )
+            .updating($liftFingerDown) { _, state, _ in
+                state = true
+            }
             .onChanged { value in
                 switch value {
                 case .first(true):
@@ -5266,21 +5307,19 @@ struct SwipeTaskCard: View {
                 }
             }
             .onEnded { value in
-                defer {
-                    if liftPhase != .idle {
-                        liftPhase = .idle
-                    }
-                    onHorizontalDragActive(false)
-                }
+                let phase = liftPhase
+                liftPhase = .idle
+                onHorizontalDragActive(false)
                 switch value {
                 case .second(true, let drag?):
-                    guard liftPhase == .armed || liftPhase == .dragging else {
+                    if phase == .armed || phase == .dragging {
+                        suppressCardTapAfterSwipe()
+                        onLiftEnded?(drag.translation, drag.location)
+                    } else {
                         onLiftCancelled?()
-                        return
                     }
-                    onLiftEnded?(drag.translation, drag.location)
                 default:
-                    if liftPhase != .idle {
+                    if phase != .idle {
                         onLiftCancelled?()
                     }
                 }
@@ -5300,6 +5339,13 @@ struct SwipeTaskCard: View {
         onLiftBegan?(cardFrameInRoot)
     }
 
+    private func finishLiftIfStuck() {
+        guard liftPhase == .armed || liftPhase == .dragging else { return }
+        liftPhase = .idle
+        onHorizontalDragActive(false)
+        onLiftCancelled?()
+    }
+
     private var taskContent: some View {
         let style = SchedulePriorityStyle(priority: task.priority, colorScheme: colorScheme)
         return HStack(alignment: .center, spacing: 10) {
@@ -5310,7 +5356,7 @@ struct SwipeTaskCard: View {
                     .frame(width: 30, height: 36)
             }
             .buttonStyle(.plain)
-            .disabled(isUpdating)
+            .disabled(isUpdating || isLiftActive)
             .accessibilityLabel(toggleCompletionAccessibilityLabel)
 
             Button(action: handleDetailsTap) {
@@ -5338,7 +5384,7 @@ struct SwipeTaskCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(isUpdating)
+            .disabled(isUpdating || isLiftActive)
 
             if isUpdating {
                 ProgressView()
