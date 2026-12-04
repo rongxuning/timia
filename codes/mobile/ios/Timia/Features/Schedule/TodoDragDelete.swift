@@ -23,11 +23,30 @@ struct ScheduleRootSizePreferenceKey: PreferenceKey {
     }
 }
 
+/// Exclusive touch outcomes for the title/meta area (status circle stays separate).
+enum TodoCardGestureMode: Equatable {
+    case idle
+    /// Finger down; long-press timer may still be running.
+    case pending
+    /// Past slop; long-press/tap cancelled; waiting for clear horizontal or vertical intent.
+    case deciding
+    /// Clear horizontal intent — swipe owns the touch.
+    case swipe
+    /// Clear vertical intent — list/date scroll; card gestures done for this touch.
+    case yielded
+    /// Long-press fired — drag-to-delete owns the touch.
+    case drag
+}
+
 /// Geometry and session helpers for Todo-mode long-press → drag-to-trash delete.
 enum TodoDragDeleteMath {
-    /// Longer than a normal tap so completion / open-detail still fire reliably.
-    static let longPressDuration: TimeInterval = 0.55
-    /// Matches `SwipeTaskCard.horizontalIntentRatio` — horizontal wins over lift.
+    /// Hold still this long (with movement under `moveSlop`) to enter drag-delete.
+    static let longPressDuration: TimeInterval = 0.5
+    /// Max press duration for a tap-to-edit; between this and long-press → ignore.
+    static let tapMaxDuration: TimeInterval = 0.2
+    /// Finger travel that cancels long-press / tap and commits to move/swipe.
+    static let moveSlop: CGFloat = 12
+    /// Matches `SwipeTaskCard` horizontal bias — vertical moves past slop still cancel lift.
     static let horizontalIntentRatio: CGFloat = 1.25
     static let trashDiameter: CGFloat = 64
     /// Gap between the top of the idle dock capsules and the trash circle.
@@ -39,8 +58,28 @@ enum TodoDragDeleteMath {
     static let dropAnimationDuration: TimeInterval = 0.28
     static let cancelAnimationDuration: TimeInterval = 0.22
 
+    static func touchDistance(_ translation: CGSize) -> CGFloat {
+        hypot(translation.width, translation.height)
+    }
+
+    static func exceedsMoveSlop(_ translation: CGSize) -> Bool {
+        touchDistance(translation) > moveSlop
+    }
+
+    /// After finger-up while still `.pending`: tap, or ignore (held too long / jitter).
+    static func shouldRecognizeTap(
+        elapsed: TimeInterval,
+        translation: CGSize
+    ) -> Bool {
+        elapsed < tapMaxDuration && !exceedsMoveSlop(translation)
+    }
+
     static func isHorizontalIntent(_ translation: CGSize) -> Bool {
         abs(translation.width) > abs(translation.height) * horizontalIntentRatio
+    }
+
+    static func isVerticalIntent(_ translation: CGSize) -> Bool {
+        abs(translation.height) > abs(translation.width) * horizontalIntentRatio
     }
 
     /// Idle dock height from the physical bottom through the mode/tool capsules.
