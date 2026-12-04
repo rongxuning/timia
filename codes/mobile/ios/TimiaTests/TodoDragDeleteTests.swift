@@ -2,9 +2,40 @@ import XCTest
 @testable import Timia
 
 final class TodoDragDeleteTests: XCTestCase {
-    func testLongPressIsLongerThanACasualTap() {
-        // Must stay clearly above a normal tap so completion / open-detail still work.
-        XCTAssertGreaterThanOrEqual(TodoDragDeleteMath.longPressDuration, 0.5)
+    func testGestureThresholdsAreMutuallyExclusive() {
+        XCTAssertGreaterThan(TodoDragDeleteMath.longPressDuration, TodoDragDeleteMath.tapMaxDuration)
+        XCTAssertGreaterThanOrEqual(TodoDragDeleteMath.moveSlop, 10)
+        XCTAssertLessThanOrEqual(TodoDragDeleteMath.tapMaxDuration, 0.25)
+        XCTAssertEqual(TodoDragDeleteMath.longPressDuration, 0.5, accuracy: 0.001)
+    }
+
+    func testMoveSlopCancelsTapAndLongPressWindow() {
+        XCTAssertFalse(TodoDragDeleteMath.exceedsMoveSlop(.zero))
+        XCTAssertFalse(TodoDragDeleteMath.exceedsMoveSlop(CGSize(width: 8, height: 0)))
+        XCTAssertTrue(TodoDragDeleteMath.exceedsMoveSlop(CGSize(width: 13, height: 0)))
+        XCTAssertTrue(TodoDragDeleteMath.exceedsMoveSlop(CGSize(width: 0, height: 13)))
+        XCTAssertEqual(TodoDragDeleteMath.touchDistance(CGSize(width: 3, height: 4)), 5, accuracy: 0.01)
+    }
+
+    func testTapRequiresShortStillPress() {
+        XCTAssertTrue(
+            TodoDragDeleteMath.shouldRecognizeTap(
+                elapsed: 0.12,
+                translation: CGSize(width: 4, height: 2)
+            )
+        )
+        XCTAssertFalse(
+            TodoDragDeleteMath.shouldRecognizeTap(
+                elapsed: 0.35,
+                translation: .zero
+            )
+        )
+        XCTAssertFalse(
+            TodoDragDeleteMath.shouldRecognizeTap(
+                elapsed: 0.1,
+                translation: CGSize(width: 20, height: 0)
+            )
+        )
     }
 
     func testHorizontalIntentMatchesSwipeCardRatio() {

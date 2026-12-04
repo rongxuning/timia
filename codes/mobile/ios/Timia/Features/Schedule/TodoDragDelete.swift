@@ -23,11 +23,26 @@ struct ScheduleRootSizePreferenceKey: PreferenceKey {
     }
 }
 
+/// Exclusive touch outcomes for the title/meta area (status circle stays separate).
+enum TodoCardGestureMode: Equatable {
+    case idle
+    /// Finger down; long-press timer may still be running.
+    case pending
+    /// Moved past slop — swipe owns the touch (tap/long-press cancelled).
+    case swipe
+    /// Long-press fired — drag-to-delete owns the touch.
+    case drag
+}
+
 /// Geometry and session helpers for Todo-mode long-press → drag-to-trash delete.
 enum TodoDragDeleteMath {
-    /// Longer than a normal tap so completion / open-detail still fire reliably.
-    static let longPressDuration: TimeInterval = 0.55
-    /// Matches `SwipeTaskCard.horizontalIntentRatio` — horizontal wins over lift.
+    /// Hold still this long (with movement under `moveSlop`) to enter drag-delete.
+    static let longPressDuration: TimeInterval = 0.5
+    /// Max press duration for a tap-to-edit; between this and long-press → ignore.
+    static let tapMaxDuration: TimeInterval = 0.2
+    /// Finger travel that cancels long-press / tap and commits to move/swipe.
+    static let moveSlop: CGFloat = 12
+    /// Matches `SwipeTaskCard` horizontal bias — vertical moves past slop still cancel lift.
     static let horizontalIntentRatio: CGFloat = 1.25
     static let trashDiameter: CGFloat = 64
     /// Gap between the top of the idle dock capsules and the trash circle.
@@ -38,6 +53,22 @@ enum TodoDragDeleteMath {
     static let dropScale: CGFloat = 0.12
     static let dropAnimationDuration: TimeInterval = 0.28
     static let cancelAnimationDuration: TimeInterval = 0.22
+
+    static func touchDistance(_ translation: CGSize) -> CGFloat {
+        hypot(translation.width, translation.height)
+    }
+
+    static func exceedsMoveSlop(_ translation: CGSize) -> Bool {
+        touchDistance(translation) > moveSlop
+    }
+
+    /// After finger-up while still `.pending`: tap, or ignore (held too long / jitter).
+    static func shouldRecognizeTap(
+        elapsed: TimeInterval,
+        translation: CGSize
+    ) -> Bool {
+        elapsed < tapMaxDuration && !exceedsMoveSlop(translation)
+    }
 
     static func isHorizontalIntent(_ translation: CGSize) -> Bool {
         abs(translation.width) > abs(translation.height) * horizontalIntentRatio

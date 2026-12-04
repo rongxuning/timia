@@ -5176,12 +5176,6 @@ struct SwipeTaskCard: View {
         let color: Color
     }
 
-    private enum LiftPhase: Equatable {
-        case idle
-        case armed
-        case dragging
-    }
-
     let task: ScheduleTask
     let colorScheme: ColorScheme
     let isUpdating: Bool
@@ -5202,15 +5196,15 @@ struct SwipeTaskCard: View {
     var onLiftCancelled: (() -> Void)? = nil
 
     @State private var dragTranslation: CGFloat = 0
-    @State private var suppressCardTapUntil = Date.distantPast
-    @State private var liftPhase: LiftPhase = .idle
+    @State private var touchMode: TodoCardGestureMode = .idle
+    @State private var touchStartedAt: Date?
+    /// Bumped to cancel a pending long-press `asyncAfter` without retaining self.
+    @State private var longPressGeneration = 0
     @State private var cardFrameInRoot: CGRect = .zero
-    /// Resets when the sequenced lift gesture ends *or is cancelled* (unlike onEnded).
-    @GestureState private var liftFingerDown = false
+    /// Resets when the unified drag ends *or is cancelled* (unlike onEnded).
+    @GestureState private var touchFingerDown = false
 
     private let actionWidth: CGFloat = 224
-    private let swipeMinimumDistance: CGFloat = 16
-    private let cardTapSuppressionInterval: TimeInterval = 0.35
     private let cornerRadius: CGFloat = 14
     private let statusOptions = [
         ActionOption(id: "todo", label: "未开始", color: TaskStatusPalette.todo),
@@ -5226,7 +5220,7 @@ struct SwipeTaskCard: View {
     ]
 
     private var isLiftActive: Bool {
-        liftPhase == .armed || liftPhase == .dragging || isLiftPlaceholder
+        touchMode == .drag || isLiftPlaceholder
     }
 
     var body: some View {
@@ -5235,7 +5229,6 @@ struct SwipeTaskCard: View {
             taskContent
                 .offset(x: rowOffset)
                 .opacity(isLiftPlaceholder ? 0 : 1)
-                .simultaneousGesture(swipeGesture)
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
         .background {
@@ -5252,69 +5245,131 @@ struct SwipeTaskCard: View {
             dragTranslation = 0
         }
         .onChange(of: isLiftPlaceholder) { _, placeholder in
-            if !placeholder, liftPhase != .idle {
-                liftPhase = .idle
+            if !placeholder, touchMode == .drag {
+                touchMode = .idle
             }
         }
         .onChange(of: liftEnabled) { _, enabled in
             guard !enabled else { return }
+            cancelPendingLongPress()
             finishLiftIfStuck()
         }
-        .onChange(of: liftFingerDown) { _, active in
+        .onChange(of: touchFingerDown) { _, active in
             guard !active else { return }
-            // Defer so a normal onEnded can clear liftPhase first.
+            // Defer so a normal onEnded can clear touchMode first.
             DispatchQueue.main.async {
-                finishLiftIfStuck()
+                handleTouchInterrupted()
             }
         }
         .onDisappear {
+            cancelPendingLongPress()
             finishLiftIfStuck()
         }
     }
 
-    private var liftGesture: some Gesture {
-        LongPressGesture(minimumDuration: TodoDragDeleteMath.longPressDuration)
-            .sequenced(
-                before: DragGesture(minimumDistance: 0, coordinateSpace: .named("scheduleRoot"))
-            )
-            .updating($liftFingerDown) { _, state, _ in
+    /// Single recognizer: pending → (move → swipe | timer → drag | lift → tap).
+    private var titleTouchGesture: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .named("scheduleRoot"))
+            .updating($touchFingerDown) { _, state, _ in
                 state = true
             }
-            .onChanged { value in
-                switch value {
-                case .first(true):
-                    guard liftPhase == .idle else { return }
-                    beginLift()
-                case .second(true, let drag?):
-                    guard liftPhase == .armed || liftPhase == .dragging else { return }
-                    liftPhase = .dragging
-                    onLiftMoved?(drag.translation, drag.location)
-                default:
-                    break
-                }
+            .onChanged(handleTitleTouchChanged)
+            .onEnded(handleTitleTouchEnded)
+    }
+
+    private func handleTitleTouchChanged(_ value: DragGesture.Value) {
+        if touchMode == .idle {
+            beginPendingTouch()
+        }
+
+        switch touchMode {
+        case .idle:
+            break
+        case .pending:
+            guard TodoDragDeleteMath.exceedsMoveSlop(value.translation) else { return }
+            commitToSwipe()
+            applySwipeTranslation(value.translation)
+        case .swipe:
+            applySwipeTranslation(value.translation)
+        case .drag:
+            onLiftMoved?(value.translation, value.location)
+        }
+    }
+
+    private func handleTitleTouchEnded(_ value: DragGesture.Value) {
+        let mode = touchMode
+        let startedAt = touchStartedAt
+        cancelPendingLongPress()
+        touchStartedAt = nil
+
+        switch mode {
+        case .idle:
+            break
+        case .pending:
+            touchMode = .idle
+            onHorizontalDragActive(false)
+            let elapsed = startedAt.map { Date.now.timeIntervalSince($0) } ?? .greatestFiniteMagnitude
+            if TodoDragDeleteMath.shouldRecognizeTap(elapsed: elapsed, translation: value.translation) {
+                onTap()
             }
-            .onEnded { value in
-                let phase = liftPhase
-                liftPhase = .idle
-                onHorizontalDragActive(false)
-                switch value {
-                case .second(true, let drag?):
-                    if phase == .armed || phase == .dragging {
-                        suppressCardTapAfterSwipe()
-                        onLiftEnded?(drag.translation, drag.location)
-                    } else {
-                        onLiftCancelled?()
-                    }
-                default:
-                    if phase != .idle {
-                        onLiftCancelled?()
-                    }
-                }
-            }
+        case .swipe:
+            touchMode = .idle
+            finishSwipe(with: value.translation)
+        case .drag:
+            touchMode = .idle
+            onHorizontalDragActive(false)
+            onLiftEnded?(value.translation, value.location)
+        }
+    }
+
+    private func beginPendingTouch() {
+        touchMode = .pending
+        touchStartedAt = Date.now
+        dragTranslation = 0
+        guard liftEnabled else { return }
+        let generation = longPressGeneration + 1
+        longPressGeneration = generation
+        DispatchQueue.main.asyncAfter(deadline: .now() + TodoDragDeleteMath.longPressDuration) {
+            guard generation == longPressGeneration, touchMode == .pending else { return }
+            beginLift()
+        }
+    }
+
+    private func commitToSwipe() {
+        cancelPendingLongPress()
+        touchMode = .swipe
+    }
+
+    private func applySwipeTranslation(_ translation: CGSize) {
+        guard TodoDragDeleteMath.isHorizontalIntent(translation) else {
+            dragTranslation = 0
+            return
+        }
+        onHorizontalDragActive(true)
+        dragTranslation = translation.width
+    }
+
+    private func finishSwipe(with translation: CGSize) {
+        defer { onHorizontalDragActive(false) }
+        guard TodoDragDeleteMath.isHorizontalIntent(translation) else {
+            resetDragTranslation()
+            return
+        }
+
+        let targetEdge: TaskCardRevealEdge?
+        switch revealedEdge {
+        case .leading:
+            targetEdge = translation.width < 0 ? nil : .leading
+        case .trailing:
+            targetEdge = translation.width > 0 ? nil : .trailing
+        case nil:
+            targetEdge = translation.width > 0 ? .leading : .trailing
+        }
+        settleSwipe(to: targetEdge)
     }
 
     private func beginLift() {
-        liftPhase = .armed
+        touchMode = .drag
         if revealedEdge != nil {
             withAnimation(.easeOut(duration: 0.15)) {
                 onReveal(nil)
@@ -5326,19 +5381,42 @@ struct SwipeTaskCard: View {
         onLiftBegan?(cardFrameInRoot)
     }
 
+    private func cancelPendingLongPress() {
+        longPressGeneration += 1
+    }
+
     private func finishLiftIfStuck() {
-        guard liftPhase == .armed || liftPhase == .dragging else { return }
-        liftPhase = .idle
+        guard touchMode == .drag else { return }
+        touchMode = .idle
+        touchStartedAt = nil
         onHorizontalDragActive(false)
         onLiftCancelled?()
+    }
+
+    private func handleTouchInterrupted() {
+        switch touchMode {
+        case .idle:
+            break
+        case .pending:
+            cancelPendingLongPress()
+            touchMode = .idle
+            touchStartedAt = nil
+            onHorizontalDragActive(false)
+        case .swipe:
+            touchMode = .idle
+            touchStartedAt = nil
+            onHorizontalDragActive(false)
+            resetDragTranslation()
+        case .drag:
+            finishLiftIfStuck()
+        }
     }
 
     private var taskContent: some View {
         let style = SchedulePriorityStyle(priority: task.priority, colorScheme: colorScheme)
         return HStack(alignment: .center, spacing: 10) {
-            // Completion stays a plain tap — lift is NOT attached here so a
-            // short press never races LongPress and loses the done toggle.
-            Button(action: handleToggleCompletion) {
+            // Completion stays a plain tap — title FSM is NOT attached here.
+            Button(action: onToggleCompletion) {
                 Image(systemName: statusIndicatorSymbol)
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(statusIndicatorColor)
@@ -5349,37 +5427,40 @@ struct SwipeTaskCard: View {
             .disabled(isUpdating || isLiftActive)
             .accessibilityLabel(toggleCompletionAccessibilityLabel)
 
-            Button(action: handleDetailsTap) {
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(task.title)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(2)
-                        Text(ScheduleFormat.todoTimeRange(task))
-                            .font(.caption)
-                            .lineLimit(1)
-                            .opacity(0.78)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    VStack(alignment: .trailing, spacing: 5) {
-                        Text(task.workspaceName)
-                        Text(task.projectName)
-                    }
-                    .font(.caption.weight(.medium))
-                    .lineLimit(1)
-                    .frame(width: 102, alignment: .trailing)
-                    .opacity(0.82)
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(task.title)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(2)
+                    Text(ScheduleFormat.todoTimeRange(task))
+                        .font(.caption)
+                        .lineLimit(1)
+                        .opacity(0.78)
                 }
-                .contentShape(Rectangle())
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(alignment: .trailing, spacing: 5) {
+                    Text(task.workspaceName)
+                    Text(task.projectName)
+                }
+                .font(.caption.weight(.medium))
+                .lineLimit(1)
+                .frame(width: 102, alignment: .trailing)
+                .opacity(0.82)
             }
-            .buttonStyle(.plain)
-            .disabled(isUpdating || isLiftActive)
-            // Long-press lift only on the title/meta area (0.55s), not the status button.
-            .simultaneousGesture(
-                liftGesture,
-                including: (liftEnabled && !isUpdating) ? .all : .none
+            .contentShape(Rectangle())
+            // Keep the gesture alive after lift placeholder kicks in — killing it
+            // mid-drag cancels the delete session.
+            .gesture(titleTouchGesture, including: isUpdating ? .none : .all)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(task.title)
+            .accessibilityHint(
+                liftEnabled
+                    ? "轻点编辑，左右滑动改状态或优先级，长按拖到垃圾桶删除"
+                    : "轻点编辑，左右滑动改状态或优先级"
             )
+            .accessibilityAction(named: "编辑") { onTap() }
 
             if isUpdating {
                 ProgressView()
@@ -5492,64 +5573,6 @@ struct SwipeTaskCard: View {
         case nil:
             return min(max(proposed, -actionWidth), actionWidth)
         }
-    }
-
-    private var swipeGesture: some Gesture {
-        DragGesture(minimumDistance: swipeMinimumDistance, coordinateSpace: .local)
-            .onChanged { value in
-                // Lift owns the touch after a successful long-press; don't fight it.
-                guard !isLiftActive else { return }
-                guard isHorizontalSwipe(value.translation) else {
-                    dragTranslation = 0
-                    return
-                }
-
-                onHorizontalDragActive(true)
-                suppressCardTapAfterSwipe()
-                dragTranslation = value.translation.width
-            }
-            .onEnded { value in
-                guard !isLiftActive else { return }
-                defer { onHorizontalDragActive(false) }
-                guard isHorizontalSwipe(value.translation) else {
-                    resetDragTranslation()
-                    return
-                }
-
-                suppressCardTapAfterSwipe()
-                let targetEdge: TaskCardRevealEdge?
-                switch revealedEdge {
-                case .leading:
-                    targetEdge = value.translation.width < 0 ? nil : .leading
-                case .trailing:
-                    targetEdge = value.translation.width > 0 ? nil : .trailing
-                case nil:
-                    targetEdge = value.translation.width > 0 ? .leading : .trailing
-                }
-                settleSwipe(to: targetEdge)
-            }
-    }
-
-    private func isHorizontalSwipe(_ translation: CGSize) -> Bool {
-        TodoDragDeleteMath.isHorizontalIntent(translation)
-    }
-
-    private var shouldSuppressCardTap: Bool {
-        Date.now < suppressCardTapUntil
-    }
-
-    private func suppressCardTapAfterSwipe() {
-        suppressCardTapUntil = Date.now.addingTimeInterval(cardTapSuppressionInterval)
-    }
-
-    private func handleToggleCompletion() {
-        guard !shouldSuppressCardTap else { return }
-        onToggleCompletion()
-    }
-
-    private func handleDetailsTap() {
-        guard !shouldSuppressCardTap else { return }
-        onTap()
     }
 
     private func settleSwipe(to edge: TaskCardRevealEdge?) {
