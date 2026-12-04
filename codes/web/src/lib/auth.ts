@@ -23,6 +23,8 @@ export type CachedMe = {
   system_role: string;
   /** Missing on sessions cached before the field existed. Treat as Monday. */
   week_starts_on?: number;
+  /** Missing on older caches. Treat as on. */
+  show_lunar_calendar?: boolean;
 };
 
 export function getCachedMe(): CachedMe | null {

@@ -20,8 +20,12 @@ targets:
       - path: Timia
         excludes:
           - Resources/Assets.xcassets
+          - Resources/solar-terms.json
       - path: Timia/Resources/Assets.xcassets
         buildPhase: resources
+      - path: Timia/Resources/solar-terms.json
+        buildPhase: resources
+        type: file
     configFiles:
       Debug: Config/Debug.xcconfig
       Release: Config/Release.xcconfig

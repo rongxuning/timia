@@ -19,6 +19,7 @@ def _me_response(user: User) -> MeResponse:
         display_name=user.display_name,
         system_role=user.system_role,
         week_starts_on=user.week_starts_on,
+        show_lunar_calendar=user.show_lunar_calendar,
     )
 
 
@@ -70,12 +71,22 @@ def update_me(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    changed = False
     if "week_starts_on" in payload.model_fields_set:
         if payload.week_starts_on not in WEEK_START_DAYS:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail="invalid_week_start"
             )
         user.week_starts_on = payload.week_starts_on
+        changed = True
+    if "show_lunar_calendar" in payload.model_fields_set:
+        if payload.show_lunar_calendar is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="invalid_show_lunar_calendar"
+            )
+        user.show_lunar_calendar = payload.show_lunar_calendar
+        changed = True
+    if changed:
         db.commit()
         db.refresh(user)
     return _me_response(user)

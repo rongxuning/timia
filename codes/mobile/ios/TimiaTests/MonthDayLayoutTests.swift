@@ -39,7 +39,7 @@ final class MonthDayLayoutTests: XCTestCase {
     }
 
     func testRowHeightReservesFiveTasksAndTheOverflowHint() {
-        let previousRowHeight = MonthDayMetrics.dateSize
+        let previousRowHeight = MonthDayMetrics.dateClusterHeight
             + MonthDayMetrics.spacing
             + CGFloat(MonthDayMetrics.visibleTaskCount) * MonthDayMetrics.taskHeight
             + CGFloat(MonthDayMetrics.visibleTaskCount - 1) * MonthDayMetrics.spacing
@@ -58,9 +58,14 @@ final class MonthDayLayoutTests: XCTestCase {
         )
     }
 
-    func testDayNumeralIsTwoPointsLargerThanSubheadline() {
-        // `.subheadline` is 15pt at the default Large content size.
-        XCTAssertEqual(MonthDayMetrics.dateFontSize, 15 + 2)
+    func testDayNumeralStaysLargerThanSecondaryCaption() {
+        XCTAssertGreaterThan(MonthDayMetrics.dateFontSize, MonthDayMetrics.secondaryFontSize)
+        XCTAssertEqual(
+            MonthDayMetrics.dateClusterHeight,
+            MonthDayMetrics.dateSize
+                + MonthDayMetrics.secondaryLabelSpacing
+                + MonthDayMetrics.secondaryLabelHeight
+        )
     }
 
     func testColumnMetricsAreTighterAndSharedWithTheWeekdayHeader() {

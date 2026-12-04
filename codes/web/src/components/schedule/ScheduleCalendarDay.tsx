@@ -4,9 +4,11 @@ import type { CalendarDayDetailView } from "@/types/api/views/schedule";
 import { CalendarAllDayRow } from "./CalendarAllDayRow";
 import { CalendarTimelineColumn } from "./CalendarTimelineColumn";
 import { CalendarTimelineHourLabels } from "./CalendarTimelineHourLabels";
-import { lunarDateLabel, parseDateAnchor, weekdayLabel } from "./calendarNav";
+import { CalendarDateStack } from "./CalendarDateStack";
+import { parseDateAnchor, weekdayLabel } from "./calendarNav";
 import { layoutDayTimeline, splitDayItems } from "./calendarDayLayout";
 import type { ScheduleCalendarBodyProps } from "./ScheduleCalendar.types";
+import { useAccountShowLunarCalendar } from "@/lib/use-account-show-lunar";
 
 type Props = ScheduleCalendarBodyProps & {
   day: CalendarDayDetailView;
@@ -36,19 +38,23 @@ export function ScheduleCalendarDayHeader({
 >) {
   const { allDayItems } = splitDayItems(day.items, day.key);
   const dayOfMonth = parseDateAnchor(day.key).getDate();
+  const showLunarCalendar = useAccountShowLunarCalendar();
 
   return (
     <>
       <div className="flex border-b border-border-subtle">
         <div className="w-14 shrink-0 border-r border-border-subtle bg-surface" aria-hidden />
-        <div className="flex min-h-7 min-w-0 flex-1 items-center justify-between gap-1 px-1.5 py-1">
-          <span className="truncate text-[12px] leading-4 text-neutral-muted">{lunarDateLabel(day.key)}</span>
-          <span className="text-[13px] font-medium leading-4 text-text-primary">{dayOfMonth}</span>
+        <div className="flex min-h-7 min-w-0 flex-1 items-center justify-center px-1 py-0.5">
+          <CalendarDateStack
+            dateKey={day.key}
+            dayNumber={dayOfMonth}
+            showLunarCalendar={showLunarCalendar}
+          />
         </div>
       </div>
       <div className="flex bg-violet-50/80">
         <div className="w-14 shrink-0 border-r border-border-subtle" aria-hidden />
-        <div className="min-w-0 flex-1 px-2 py-1 text-center text-[12px] font-medium leading-4 text-neutral-muted">
+        <div className="min-w-0 flex-1 px-1 py-0.5 text-center text-[10px] font-medium leading-3 text-neutral-muted">
           {weekdayLabel(day.key)}
         </div>
       </div>

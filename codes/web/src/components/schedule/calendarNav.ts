@@ -10,11 +10,6 @@ export const CALENDAR_VIEW_MODES: Array<{ key: CalendarViewMode; label: string }
   { key: "year", label: "年" },
 ];
 
-const lunarDateFormatter = new Intl.DateTimeFormat("zh-CN-u-ca-chinese", {
-  month: "short",
-  day: "numeric",
-});
-
 function daysInMonth(year: number, monthIndex: number) {
   return new Date(year, monthIndex + 1, 0).getDate();
 }
@@ -34,22 +29,6 @@ export function parseDateAnchor(key: string): Date {
 
 export function weekdayLabel(dateKey: string): string {
   return `星期${weekdayShort(weekdayNumber(parseDateAnchor(dateKey)))}`;
-}
-
-function lunarDayName(day: number) {
-  const digits = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
-  if (day <= 10) return `初${digits[day - 1]}`;
-  if (day < 20) return `十${digits[day - 11]}`;
-  if (day === 20) return "二十";
-  if (day < 30) return `廿${digits[day - 21]}`;
-  return "三十";
-}
-
-export function lunarDateLabel(dateKey: string): string {
-  const parts = lunarDateFormatter.formatToParts(parseDateAnchor(dateKey));
-  const month = parts.find((part) => part.type === "month")?.value ?? "";
-  const day = Number(parts.find((part) => part.type === "day")?.value);
-  return Number.isFinite(day) && day > 0 ? `${month}${lunarDayName(day)}` : month;
 }
 
 export function weekStartOf(d: Date, startsOn: number = DEFAULT_WEEK_START): Date {

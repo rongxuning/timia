@@ -4,6 +4,7 @@ struct AccountView: View {
     let user: CurrentUser
     @EnvironmentObject private var session: AppSession
     @State private var weekStartError: String?
+    @State private var lunarError: String?
 
     var body: some View {
         List {
@@ -46,6 +47,23 @@ struct AccountView: View {
                 }
                 if let weekStartError {
                     Text(weekStartError).font(.footnote).foregroundStyle(.red)
+                }
+                Toggle("显示农历与节气", isOn: Binding(
+                    get: { user.showLunarCalendar },
+                    set: { value in
+                        guard value != user.showLunarCalendar else { return }
+                        Task {
+                            do {
+                                try await session.updateShowLunarCalendar(value)
+                                lunarError = nil
+                            } catch {
+                                lunarError = "保存失败"
+                            }
+                        }
+                    }
+                ))
+                if let lunarError {
+                    Text(lunarError).font(.footnote).foregroundStyle(.red)
                 }
             }
             if user.isSystemAdmin {

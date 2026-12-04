@@ -5143,11 +5143,15 @@ export interface components {
             system_role: string;
             /** Week Starts On */
             week_starts_on: number;
+            /** Show Lunar Calendar */
+            show_lunar_calendar: boolean;
         };
         /** MeUpdate */
         MeUpdate: {
             /** Week Starts On */
             week_starts_on?: number | null;
+            /** Show Lunar Calendar */
+            show_lunar_calendar?: boolean | null;
         };
         /**
          * MemberAdd

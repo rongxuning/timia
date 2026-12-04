@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import CheckConstraint, ForeignKey, Integer, String
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Integer, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -37,6 +37,10 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     # 1=Monday, 6=Saturday, 7=Sunday. Same numbering as plan week slots.
     week_starts_on: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default="1"
+    )
+    # Calendar secondary labels: lunar day / solar term under the Gregorian day.
+    show_lunar_calendar: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
     )
 
     workspace_memberships = relationship("WorkspaceMember", back_populates="user", cascade="all,delete-orphan")

@@ -152,7 +152,7 @@ export function ScheduleCalendar({
               <div
                 key={`${d}-${di}`}
                 className={[
-                  "border-r border-b border-border-subtle px-2 py-1 text-center text-[12px] font-medium leading-4 text-neutral-muted",
+                  "border-r border-b border-border-subtle px-1 py-0.5 text-center text-[10px] font-medium leading-3 text-neutral-muted",
                   di === 0 ? "border-l border-border-subtle" : "",
                   "last:border-r-0",
                 ].join(" ")}

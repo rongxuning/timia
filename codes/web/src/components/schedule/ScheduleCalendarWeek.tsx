@@ -5,11 +5,13 @@ import type { CalendarWeekView } from "@/types/api/views/schedule";
 import { CalendarAllDayRow } from "./CalendarAllDayRow";
 import { CalendarTimelineColumn } from "./CalendarTimelineColumn";
 import { CalendarTimelineHourLabels } from "./CalendarTimelineHourLabels";
-import { lunarDateLabel, weekdayLabel } from "./calendarNav";
+import { CalendarDateStack } from "./CalendarDateStack";
+import { weekdayLabel } from "./calendarNav";
 import { layoutDayTimeline, splitDayItems } from "./calendarDayLayout";
 import { weekItemsByDayKey } from "./calendarWeekLayout";
 import { dayKeyLocal } from "./taskUtils";
 import type { ScheduleCalendarBodyProps } from "./ScheduleCalendar.types";
+import { useAccountShowLunarCalendar } from "@/lib/use-account-show-lunar";
 
 type Props = ScheduleCalendarBodyProps & {
   week: CalendarWeekView;
@@ -46,6 +48,7 @@ export function ScheduleCalendarWeekHeader({
   const todayKey = dayKeyLocal(new Date());
   const dayItems = useWeekDayItems(week);
   const droppable = !!onDropDateTime;
+  const showLunarCalendar = useAccountShowLunarCalendar();
 
   function handleDateKeyDragOver(e: DragEvent<HTMLDivElement>, key: string) {
     if (!droppable) return;
@@ -82,7 +85,7 @@ export function ScheduleCalendarWeekHeader({
               <div
                 key={key}
                 className={[
-                  "min-h-7 border-r border-border-subtle px-1.5 py-1",
+                  "min-h-7 border-r border-border-subtle px-1 py-0.5",
                   isToday ? "bg-violet-200 ring-1 ring-violet-400 ring-inset z-[1]" : "bg-surface",
                   "last:border-r-0",
                   onDateHeaderClick ? "cursor-pointer hover:bg-primary/5 transition-colors" : "",
@@ -94,10 +97,11 @@ export function ScheduleCalendarWeekHeader({
                 onDrop={droppable ? (e) => handleDateKeyDrop(e, key) : undefined}
                 title={onDateHeaderClick ? "查看日视图" : undefined}
               >
-                <div className="flex min-w-0 items-center justify-between gap-1">
-                  <span className="truncate text-[12px] leading-4 text-neutral-muted">{lunarDateLabel(key)}</span>
-                  <span className="text-[13px] font-medium leading-4 text-text-primary">{day}</span>
-                </div>
+                <CalendarDateStack
+                  dateKey={key}
+                  dayNumber={day}
+                  showLunarCalendar={showLunarCalendar}
+                />
               </div>
             );
           })}
@@ -109,7 +113,7 @@ export function ScheduleCalendarWeekHeader({
           {week.days.map(({ key }) => (
             <div
               key={key}
-              className="border-r border-border-subtle px-2 py-1 text-center text-[12px] font-medium leading-4 text-neutral-muted last:border-r-0"
+              className="border-r border-border-subtle px-1 py-0.5 text-center text-[10px] font-medium leading-3 text-neutral-muted last:border-r-0"
             >
               {weekdayLabel(key)}
             </div>

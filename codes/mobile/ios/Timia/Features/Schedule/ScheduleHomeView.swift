@@ -617,66 +617,69 @@ struct ScheduleHomeView: View {
             ProgressView("正在加载日程…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            switch range {
-            case .day:
-                DayScheduleView(
-                    selectedDate: selectedDate,
-                    daysByAnchor: cachedDaysByAnchor,
-                    stripStart: dateStripStart,
-                    onSelectDate: selectDate,
-                    onVisibleDate: selectVisibleDay,
-                    onStripStartChange: { dateStripStart = $0 },
-                    onCreateTime: { createSelection = ScheduleCreateSelection(date: $0, hasExactTime: true) },
-                    onTaskTap: { selectedTask = $0 },
-                    onReschedule: { task, newStart, newEnd in
-                        Task { await rescheduleCalendarTask(task, newStart: newStart, newEnd: newEnd) }
-                    },
-                    idleCollapseEnabled: $idleCollapseEnabled
-                )
-            case .week:
-                WeekScheduleView(
-                    selectedDate: selectedDate,
-                    weeksByAnchor: cachedWeeksByAnchor,
-                    stripStart: dateStripStart,
-                    onVisibleWeek: selectVisibleWeek,
-                    onStripStartChange: { dateStripStart = $0 },
-                    onCreateTime: { createSelection = ScheduleCreateSelection(date: $0, hasExactTime: true) },
-                    onTaskTap: { selectedTask = $0 },
-                    onReschedule: { task, newStart, newEnd in
-                        Task { await rescheduleCalendarTask(task, newStart: newStart, newEnd: newEnd) }
-                    },
-                    idleCollapseEnabled: $idleCollapseEnabled
-                )
-            case .month:
-                MonthScheduleView(
-                    selectedDate: selectedDate,
-                    weeksByMonth: cachedMonthWeeks,
-                    onSelectDate: { date in
-                        selectedDate = date
-                        revealDateOnStrip(date)
-                        range = .day
-                    },
-                    onVisibleMonth: selectVisibleMonth,
-                    onCreateDate: { createSelection = ScheduleCreateSelection(date: $0, hasExactTime: false) },
-                    onTaskTap: { selectedTask = $0 },
-                    onAnchorReset: resetMonthAnchor
-                )
-                .id(monthFocusToken)
-            case .year:
-                YearScheduleView(
-                    year: Calendar.current.component(.year, from: selectedDate),
-                    monthsByYear: cachedYearMonths,
-                    onSelectMonth: { year, month in
-                        var values = DateComponents()
-                        values.year = year
-                        values.month = month
-                        values.day = 1
-                        selectedDate = Calendar.current.date(from: values) ?? selectedDate
-                        range = .month
-                    },
-                    onVisibleYear: selectVisibleYear
-                )
+            Group {
+                switch range {
+                case .day:
+                    DayScheduleView(
+                        selectedDate: selectedDate,
+                        daysByAnchor: cachedDaysByAnchor,
+                        stripStart: dateStripStart,
+                        onSelectDate: selectDate,
+                        onVisibleDate: selectVisibleDay,
+                        onStripStartChange: { dateStripStart = $0 },
+                        onCreateTime: { createSelection = ScheduleCreateSelection(date: $0, hasExactTime: true) },
+                        onTaskTap: { selectedTask = $0 },
+                        onReschedule: { task, newStart, newEnd in
+                            Task { await rescheduleCalendarTask(task, newStart: newStart, newEnd: newEnd) }
+                        },
+                        idleCollapseEnabled: $idleCollapseEnabled
+                    )
+                case .week:
+                    WeekScheduleView(
+                        selectedDate: selectedDate,
+                        weeksByAnchor: cachedWeeksByAnchor,
+                        stripStart: dateStripStart,
+                        onVisibleWeek: selectVisibleWeek,
+                        onStripStartChange: { dateStripStart = $0 },
+                        onCreateTime: { createSelection = ScheduleCreateSelection(date: $0, hasExactTime: true) },
+                        onTaskTap: { selectedTask = $0 },
+                        onReschedule: { task, newStart, newEnd in
+                            Task { await rescheduleCalendarTask(task, newStart: newStart, newEnd: newEnd) }
+                        },
+                        idleCollapseEnabled: $idleCollapseEnabled
+                    )
+                case .month:
+                    MonthScheduleView(
+                        selectedDate: selectedDate,
+                        weeksByMonth: cachedMonthWeeks,
+                        onSelectDate: { date in
+                            selectedDate = date
+                            revealDateOnStrip(date)
+                            range = .day
+                        },
+                        onVisibleMonth: selectVisibleMonth,
+                        onCreateDate: { createSelection = ScheduleCreateSelection(date: $0, hasExactTime: false) },
+                        onTaskTap: { selectedTask = $0 },
+                        onAnchorReset: resetMonthAnchor
+                    )
+                    .id(monthFocusToken)
+                case .year:
+                    YearScheduleView(
+                        year: Calendar.current.component(.year, from: selectedDate),
+                        monthsByYear: cachedYearMonths,
+                        onSelectMonth: { year, month in
+                            var values = DateComponents()
+                            values.year = year
+                            values.month = month
+                            values.day = 1
+                            selectedDate = Calendar.current.date(from: values) ?? selectedDate
+                            range = .month
+                        },
+                        onVisibleYear: selectVisibleYear
+                    )
+                }
             }
+            .environment(\.showLunarCalendar, user.showLunarCalendar)
         }
     }
 
@@ -2557,6 +2560,7 @@ private struct DateStripDayCell: View {
     var priorityCounts: DateStripDayPriorityCounts = DateStripDayPriorityCounts()
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.showLunarCalendar) private var showLunarCalendar
 
     private let cornerRadius: CGFloat = 14
     private let selectedBorderWidth: CGFloat = 3.5
@@ -2565,16 +2569,26 @@ private struct DateStripDayCell: View {
 
     var body: some View {
         let selected = Calendar.current.isDate(date, inSameDayAs: selectedDate)
+        let secondary = CalendarCulture.secondaryLabel(
+            on: ScheduleFormat.dayKey(date),
+            showLunarCalendar: showLunarCalendar
+        )
         Button { onSelect(date) } label: {
-            VStack(spacing: 5) {
+            VStack(spacing: 2) {
                 Text(ScheduleFormat.weekdayLetter(date))
-                    .font(.caption2.weight(.semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.primary)
                 Text(date, format: .dateTime.day())
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(.primary)
+                if let secondary {
+                    Text(secondary)
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
-            .padding(.top, 6)
+            .padding(.top, 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 dateStripDayBackground(selected: selected)
@@ -2729,7 +2743,7 @@ private struct PagedWeekHeader: View {
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $positionedKey, anchor: .leading)
-        .frame(height: 44)
+        .frame(height: 50)
         .accessibilityIdentifier("calendar-week-date-strip")
         .onChange(of: positionedKey) { _, newKey in
             handlePositionedKey(newKey)
@@ -2879,30 +2893,41 @@ private struct PagedWeekHeader: View {
 }
 
 private struct WeekHeader: View {
+    @Environment(\.showLunarCalendar) private var showLunarCalendar
+
     let days: [Date]
     let selectedDate: Date
 
     var body: some View {
         HStack(spacing: 0) {
-            Color.clear.frame(width: 48, height: 42)
+            Color.clear.frame(width: 48, height: 48)
             ForEach(days, id: \.self) { date in
                 let isToday = Calendar.current.isDateInToday(date)
                 let selected = Calendar.current.isDate(date, inSameDayAs: selectedDate)
-                VStack(spacing: 3) {
-                    Text(ScheduleFormat.weekdayLetter(date)).font(.caption2)
-                    Text(date, format: .dateTime.day()).font(.subheadline.bold())
+                let key = ScheduleFormat.dayKey(date)
+                let secondary = CalendarCulture.secondaryLabel(on: key, showLunarCalendar: showLunarCalendar)
+                VStack(spacing: 1) {
+                    Text(ScheduleFormat.weekdayLetter(date))
+                        .font(.system(size: 10, weight: .semibold))
+                    Text(date, format: .dateTime.day())
+                        .font(.subheadline.bold())
+                    if let secondary {
+                        Text(secondary)
+                            .font(.system(size: 9))
+                            .lineLimit(1)
+                    }
                 }
                 .foregroundStyle(selected ? .white : .primary)
                 .frame(maxWidth: .infinity)
-                .frame(height: 42)
+                .frame(height: 48)
                 .background(selected ? Color.primary.opacity(0.76) : .clear, in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("calendar-week-date-\(ScheduleFormat.dayKey(date))")
-                .accessibilityValue(isToday ? "今天" : ScheduleFormat.dayKey(date))
+                .accessibilityIdentifier("calendar-week-date-\(key)")
+                .accessibilityValue(isToday ? "今天" : key)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .frame(height: 42)
+        .frame(height: 48)
         .padding(.trailing, 6)
         .padding(.bottom, 2)
         .background(TimiaTheme.surface)
@@ -4214,6 +4239,7 @@ private struct MonthSectionOffsetPreferenceKey: PreferenceKey {
 
 private struct MonthDayCell: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.showLunarCalendar) private var showLunarCalendar
 
     let day: CalendarDay
     let tasks: [ScheduleTask]
@@ -4226,15 +4252,23 @@ private struct MonthDayCell: View {
             Button {
                 if let date = ScheduleFormat.date(day.key) { onSelectDate(date) }
             } label: {
-                Text("\(day.day)")
-                    .font(.system(size: MonthDayMetrics.dateFontSize, weight: .semibold))
-                    .foregroundStyle(
-                        isToday
-                            ? Color.white
-                            : day.inMonth ? Color.primary : Color.secondary.opacity(0.45)
-                    )
-                    .frame(width: MonthDayMetrics.dateSize, height: MonthDayMetrics.dateSize)
-                    .background(isToday ? Color.primary.opacity(0.8) : .clear, in: Circle())
+                VStack(spacing: MonthDayMetrics.secondaryLabelSpacing) {
+                    Text("\(day.day)")
+                        .font(.system(size: MonthDayMetrics.dateFontSize, weight: .semibold))
+                        .foregroundStyle(
+                            isToday
+                                ? Color.white
+                                : day.inMonth ? Color.primary : Color.secondary.opacity(0.45)
+                        )
+                        .frame(width: MonthDayMetrics.dateSize, height: MonthDayMetrics.dateSize)
+                        .background(isToday ? Color.primary.opacity(0.8) : .clear, in: Circle())
+                    Text(secondaryCaption)
+                        .font(.system(size: MonthDayMetrics.secondaryFontSize))
+                        .foregroundStyle(day.inMonth ? Color.secondary : Color.secondary.opacity(0.45))
+                        .lineLimit(1)
+                        .frame(height: MonthDayMetrics.secondaryLabelHeight)
+                        .opacity(secondaryCaption.isEmpty ? 0 : 1)
+                }
             }
             .accessibilityIdentifier("calendar-month-date-\(day.key)")
             .accessibilityValue(isToday ? "今天" : day.key)
@@ -4312,13 +4346,17 @@ private struct MonthDayCell: View {
         return Calendar.current.isDateInToday(date)
     }
 
+    private var secondaryCaption: String {
+        CalendarCulture.secondaryLabel(on: day.key, showLunarCalendar: showLunarCalendar) ?? ""
+    }
+
     private var monthBlankTapHeight: CGFloat {
         switch tasks.count {
         case 0:
-            MonthDayMetrics.rowHeight - MonthDayMetrics.dateSize - MonthDayMetrics.tapBuffer
+            MonthDayMetrics.rowHeight - MonthDayMetrics.dateClusterHeight - MonthDayMetrics.tapBuffer
         case 1:
             MonthDayMetrics.rowHeight
-                - MonthDayMetrics.dateSize
+                - MonthDayMetrics.dateClusterHeight
                 - MonthDayMetrics.spacing
                 - MonthDayMetrics.taskHeight
                 - MonthDayMetrics.tapBuffer
