@@ -1664,11 +1664,11 @@ struct ScheduleHomeView: View {
             )
             ScreenNotificationManager.shared.scheduleDidChange(api: session.api)
         } catch {
-            // Re-insert only this task; never clobber newer list state with a snapshot.
-            withAnimation(.easeInOut(duration: reduceMotion ? 0.12 : 0.24)) {
-                restoreTodoTask(task)
-            }
+            // Reload instead of guessing column/bucket membership — a task may
+            // live only in overdue/future/undated, and re-inserting into
+            // todoColumns would inflate totals and break load-more offsets.
             showTip(error.localizedDescription)
+            await loadTodo(force: true)
         }
         updatingTodoTaskIds.remove(task.id)
     }
@@ -1696,27 +1696,6 @@ struct ScheduleHomeView: View {
         undatedTasks.removeAll { $0.id == task.id }
         if selectedTask?.id == task.id {
             selectedTask = nil
-        }
-    }
-
-    private func restoreTodoTask(_ task: ScheduleTask) {
-        let status = task.status
-        if todoColumns[status]?.contains(where: { $0.id == task.id }) != true {
-            todoColumns[status, default: []].insert(task, at: 0)
-            todoTotals[status] = (todoTotals[status] ?? 0) + 1
-        }
-        if isTodoTaskOverdue(task), overdueTasks.contains(where: { $0.id == task.id }) != true {
-            overdueTasks.insert(task, at: 0)
-            overdueTotal += 1
-        }
-        if isTodoTaskFuture(task), futureTasks.contains(where: { $0.id == task.id }) != true {
-            futureTasks.insert(task, at: 0)
-            futureTotal += 1
-        }
-        if isTodoTaskUndated(task),
-           (task.status == "todo" || task.status == "doing"),
-           undatedTasks.contains(where: { $0.id == task.id }) != true {
-            undatedTasks.insert(task, at: 0)
         }
     }
 
