@@ -60,11 +60,12 @@ enum CalendarCulture {
 
     static func lunarLabel(on dateKey: String) -> String? {
         guard let date = gregorianDate(from: dateKey) else { return nil }
-        let comps = chineseCalendar.dateComponents([.month, .day], from: date)
+        let comps = chineseCalendar.dateComponents([.month, .day, .isLeapMonth], from: date)
         guard let month = comps.month, let day = comps.day else { return nil }
         if day == 1 {
             let index = max(1, min(month, monthNames.count)) - 1
-            return monthNames[index]
+            let name = monthNames[index]
+            return (comps.isLeapMonth == true) ? "闰\(name)" : name
         }
         return dayNames[day]
     }

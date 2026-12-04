@@ -171,11 +171,46 @@ struct CurrentUser: Codable, Equatable, Sendable {
     let displayName: String
     let systemRole: String
     /// 1 = Monday, 6 = Saturday, 7 = Sunday.
-    var weekStartsOn: Int = 1
+    var weekStartsOn: Int
     /// Calendar secondary labels (lunar / solar term). Defaults on for older payloads.
-    var showLunarCalendar: Bool = true
+    var showLunarCalendar: Bool
 
     var isSystemAdmin: Bool { systemRole == "admin" || systemRole == "system_admin" }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case email
+        case displayName
+        case systemRole
+        case weekStartsOn
+        case showLunarCalendar
+    }
+
+    init(
+        id: String,
+        email: String,
+        displayName: String,
+        systemRole: String,
+        weekStartsOn: Int = 1,
+        showLunarCalendar: Bool = true
+    ) {
+        self.id = id
+        self.email = email
+        self.displayName = displayName
+        self.systemRole = systemRole
+        self.weekStartsOn = weekStartsOn
+        self.showLunarCalendar = showLunarCalendar
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        email = try container.decode(String.self, forKey: .email)
+        displayName = try container.decode(String.self, forKey: .displayName)
+        systemRole = try container.decode(String.self, forKey: .systemRole)
+        weekStartsOn = try container.decodeIfPresent(Int.self, forKey: .weekStartsOn) ?? 1
+        showLunarCalendar = try container.decodeIfPresent(Bool.self, forKey: .showLunarCalendar) ?? true
+    }
 }
 
 struct WeekStartUpdate: Encodable, Sendable {

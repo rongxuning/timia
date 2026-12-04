@@ -36,4 +36,21 @@ final class CalendarCultureTests: XCTestCase {
         XCTAssertNotEqual(label, "立春")
         XCTAssertFalse(label?.isEmpty ?? true)
     }
+
+    func testLeapMonthFirstDayPrefixedWithRun() {
+        // 2025-07-25 is 闰六月初一 in Asia/Shanghai Chinese calendar.
+        let label = CalendarCulture.lunarLabel(on: "2025-07-25")
+        XCTAssertEqual(label, "闰六月")
+    }
+
+    func testMissingShowLunarCalendarKeyDefaultsOn() throws {
+        let json = Data("""
+        {"id":"1","email":"a@b.c","display_name":"a","system_role":"user","week_starts_on":1}
+        """.utf8)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let user = try decoder.decode(CurrentUser.self, from: json)
+        XCTAssertTrue(user.showLunarCalendar)
+        XCTAssertEqual(user.weekStartsOn, 1)
+    }
 }
