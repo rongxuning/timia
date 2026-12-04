@@ -19864,6 +19864,10 @@
           "week_starts_on": {
             "type": "integer",
             "title": "Week Starts On"
+          },
+          "show_lunar_calendar": {
+            "type": "boolean",
+            "title": "Show Lunar Calendar"
           }
         },
         "type": "object",
@@ -19872,7 +19876,8 @@
           "email",
           "display_name",
           "system_role",
-          "week_starts_on"
+          "week_starts_on",
+          "show_lunar_calendar"
         ],
         "title": "MeResponse"
       },
@@ -19888,6 +19893,17 @@
               }
             ],
             "title": "Week Starts On"
+          },
+          "show_lunar_calendar": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show Lunar Calendar"
           }
         },
         "type": "object",

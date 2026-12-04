@@ -180,6 +180,16 @@ final class AppSession: ObservableObject {
         state = .signedIn(me)
     }
 
+    func updateShowLunarCalendar(_ showLunarCalendar: Bool) async throws {
+        let me = try await api.request(
+            "/auth/me",
+            method: "PATCH",
+            body: ShowLunarCalendarUpdate(showLunarCalendar: showLunarCalendar),
+            response: CurrentUser.self
+        )
+        state = .signedIn(me)
+    }
+
     func signOut() {
         let pushToken = PushTokenStore.shared.latestToken
         let notifications = notificationApi

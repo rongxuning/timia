@@ -4,10 +4,11 @@ import { type DragEvent } from "react";
 import type { CalendarWeekView } from "@/types/api/views/schedule";
 import { CalendarDateBlankColumns } from "./CalendarDateBlankColumns";
 import { CalendarTaskBar } from "./CalendarTaskBar";
-import { lunarDateLabel } from "./calendarNav";
+import { CalendarDateStack } from "./CalendarDateStack";
 import { dayKeyLocal } from "./taskUtils";
 import type { ScheduleCalendarBodyProps } from "./ScheduleCalendar.types";
 import { CALENDAR_LANE_GAP_PX, CALENDAR_LANE_HEIGHT_PX } from "./taskUtils";
+import { useAccountShowLunarCalendar } from "@/lib/use-account-show-lunar";
 
 type Props = ScheduleCalendarBodyProps & {
   weeks: CalendarWeekView[];
@@ -29,6 +30,7 @@ export function ScheduleCalendarMonth({
   onDropDateTime,
   reschedulingItemId = null,
 }: Props) {
+  const showLunarCalendar = useAccountShowLunarCalendar();
   const todayKey = dayKeyLocal(new Date());
   const draggable = !!onDragItemIdChange;
   const droppable = !!onDropDateTime;
@@ -75,7 +77,7 @@ export function ScheduleCalendarMonth({
                   <div
                     key={key}
                     className={[
-                      "min-h-7 border-r border-b border-border-subtle px-1.5 py-1",
+                      "min-h-7 border-r border-b border-border-subtle px-1 py-0.5",
                       di === 0 ? "border-l border-border-subtle" : "",
                       in_month ? "bg-surface" : "bg-surface-container-low/60 text-neutral-muted",
                       isToday ? "bg-violet-200 ring-1 ring-violet-400 ring-inset z-[1]" : "",
@@ -90,14 +92,12 @@ export function ScheduleCalendarMonth({
                     onDrop={droppable ? (e) => handleDateKeyDrop(e, key) : undefined}
                     title={onDateHeaderClick ? "查看日视图" : undefined}
                   >
-                    <div className="flex min-w-0 items-center justify-between gap-1">
-                      <span className="truncate text-[12px] leading-4 text-neutral-muted">
-                        {lunarDateLabel(key)}
-                      </span>
-                      <span className={in_month ? "text-[13px] font-medium leading-4 text-text-primary" : "text-[13px] leading-4"}>
-                        {day}
-                      </span>
-                    </div>
+                    <CalendarDateStack
+                      dateKey={key}
+                      dayNumber={day}
+                      showLunarCalendar={showLunarCalendar}
+                      emphasizeDay={in_month}
+                    />
                   </div>
                 );
               })}

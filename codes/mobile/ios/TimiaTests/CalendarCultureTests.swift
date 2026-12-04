@@ -1,0 +1,39 @@
+import XCTest
+@testable import Timia
+
+final class CalendarCultureTests: XCTestCase {
+    func testSolarTermAnchorsPreferTermName() {
+        XCTAssertEqual(
+            CalendarCulture.secondaryLabel(on: "2024-02-04", showLunarCalendar: true),
+            "立春"
+        )
+        XCTAssertEqual(
+            CalendarCulture.secondaryLabel(on: "2025-02-03", showLunarCalendar: true),
+            "立春"
+        )
+        XCTAssertEqual(
+            CalendarCulture.secondaryLabel(on: "2026-02-04", showLunarCalendar: true),
+            "立春"
+        )
+        XCTAssertEqual(
+            CalendarCulture.secondaryLabel(on: "2024-12-21", showLunarCalendar: true),
+            "冬至"
+        )
+        XCTAssertEqual(
+            CalendarCulture.secondaryLabel(on: "2026-12-22", showLunarCalendar: true),
+            "冬至"
+        )
+    }
+
+    func testToggleOffHidesSecondaryLabel() {
+        XCTAssertNil(CalendarCulture.secondaryLabel(on: "2026-02-04", showLunarCalendar: false))
+        XCTAssertNil(CalendarCulture.secondaryLabel(on: "2026-02-05", showLunarCalendar: false))
+    }
+
+    func testNonTermDayFallsBackToLunar() {
+        let label = CalendarCulture.secondaryLabel(on: "2026-02-05", showLunarCalendar: true)
+        XCTAssertNotNil(label)
+        XCTAssertNotEqual(label, "立春")
+        XCTAssertFalse(label?.isEmpty ?? true)
+    }
+}

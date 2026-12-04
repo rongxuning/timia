@@ -7,6 +7,7 @@ export type MeWithSystemRole = {
   display_name: string;
   system_role: string;
   week_starts_on?: number;
+  show_lunar_calendar?: boolean;
 };
 
 export function isSystemAdmin(systemRole: string | undefined): boolean {

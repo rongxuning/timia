@@ -8,13 +8,16 @@ enum MonthDayMetrics {
     /// Titles longer than this many Characters render as `limit - 1` characters plus "…".
     static let titleCharacterLimit = 5
 
-    static let dateSize: CGFloat = 28
-    /// Day-of-month numeral. `.subheadline` is 15pt at the default content size; month cells use +2pt.
-    static let dateFontSize: CGFloat = 17
+    static let dateSize: CGFloat = 24
+    /// Day-of-month numeral — still the largest type in the cell.
+    static let dateFontSize: CGFloat = 15
+    static let secondaryLabelHeight: CGFloat = 10
+    static let secondaryLabelSpacing: CGFloat = 1
+    static let secondaryFontSize: CGFloat = 9
     static let taskHeight: CGFloat = 15
     /// One "+N" line. Reserved in every row so a sixth task cannot grow that week.
     static let overflowHeight: CGFloat = 12
-    static let spacing: CGFloat = 3
+    static let spacing: CGFloat = 2
     static let tapBuffer: CGFloat = 12
 
     static let columnSpacing: CGFloat = 1
@@ -22,17 +25,22 @@ enum MonthDayMetrics {
     static let cellHorizontalPadding: CGFloat = 1
     static let horizontalInset: CGFloat = 6
 
+    /// Date circle + optional lunar/jieqi caption (always reserved so row height stays stable).
+    static var dateClusterHeight: CGFloat {
+        dateSize + secondaryLabelSpacing + secondaryLabelHeight
+    }
+
     static var rowHeight: CGFloat {
         stackedHeight(taskRows: visibleTaskCount, includesOverflow: true)
     }
 
-    /// Minimum height of a day column: date, task rows, optional "+N", and the trailing spacer.
+    /// Minimum height of a day column: date cluster, task rows, optional "+N", and the trailing spacer.
     /// The spacer is flexible, but the gap before it is not, so it is included here.
     static func stackedHeight(taskRows: Int, includesOverflow: Bool) -> CGFloat {
         let rows = max(taskRows, 0)
         let overflow = includesOverflow ? overflowHeight : 0
         let gaps = rows + (includesOverflow ? 1 : 0) + 1
-        return dateSize
+        return dateClusterHeight
             + CGFloat(rows) * taskHeight
             + overflow
             + CGFloat(gaps) * spacing

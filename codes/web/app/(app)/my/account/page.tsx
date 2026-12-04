@@ -23,6 +23,7 @@ export default function AccountPage() {
   const [weekStartsOn, setWeekStartsOn] = useState<1 | 6 | 7>(() =>
     normalizeWeekStart(me?.week_starts_on),
   );
+  const [showLunar, setShowLunar] = useState(() => me?.show_lunar_calendar !== false);
   const [saving, setSaving] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,6 +32,10 @@ export default function AccountPage() {
   useEffect(() => {
     setWeekStartsOn(normalizeWeekStart(me?.week_starts_on));
   }, [me?.week_starts_on]);
+
+  useEffect(() => {
+    setShowLunar(me?.show_lunar_calendar !== false);
+  }, [me?.show_lunar_calendar]);
 
   async function choose(value: 1 | 6 | 7) {
     if (!me || saving || value === normalizeWeekStart(me.week_starts_on)) return;
@@ -55,6 +60,35 @@ export default function AccountPage() {
       setSaved(true);
     } catch {
       setWeekStartsOn(previous);
+      setError(t("saveFailed"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function chooseShowLunar(value: boolean) {
+    if (!me || saving || value === (me.show_lunar_calendar !== false)) return;
+    const token = getToken();
+    if (!token) return;
+    const previous = me.show_lunar_calendar !== false;
+    setShowLunar(value);
+    setSaving(true);
+    setError(null);
+    setSaved(false);
+    try {
+      const updated = await apiFetch<MeWithSystemRole>("/auth/me", {
+        method: "PATCH",
+        token,
+        body: JSON.stringify({ show_lunar_calendar: value }),
+      });
+      publishMe({
+        ...me,
+        ...updated,
+        show_lunar_calendar: updated.show_lunar_calendar ?? value,
+      });
+      setSaved(true);
+    } catch {
+      setShowLunar(previous);
       setError(t("saveFailed"));
     } finally {
       setSaving(false);
@@ -96,6 +130,34 @@ export default function AccountPage() {
                       : "border-border-subtle bg-white text-text-secondary hover:bg-gray-50",
                   ].join(" ")}
                   onClick={() => void choose(choice.value)}
+                >
+                  {t(choice.labelKey)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <div className="text-caption font-medium text-text-primary">{t("showLunar")}</div>
+            <p className="text-caption text-text-secondary">{t("showLunarHint")}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { value: true, labelKey: "showLunarOn" as const },
+                  { value: false, labelKey: "showLunarOff" as const },
+                ] as const
+              ).map((choice) => (
+                <button
+                  key={String(choice.value)}
+                  type="button"
+                  disabled={saving || !me}
+                  aria-pressed={showLunar === choice.value}
+                  className={[
+                    "rounded-lg border px-2.5 py-1 text-caption font-medium transition-colors disabled:opacity-60",
+                    showLunar === choice.value
+                      ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                      : "border-border-subtle bg-white text-text-secondary hover:bg-gray-50",
+                  ].join(" ")}
+                  onClick={() => void chooseShowLunar(choice.value)}
                 >
                   {t(choice.labelKey)}
                 </button>

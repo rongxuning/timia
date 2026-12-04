@@ -172,12 +172,18 @@ struct CurrentUser: Codable, Equatable, Sendable {
     let systemRole: String
     /// 1 = Monday, 6 = Saturday, 7 = Sunday.
     var weekStartsOn: Int = 1
+    /// Calendar secondary labels (lunar / solar term). Defaults on for older payloads.
+    var showLunarCalendar: Bool = true
 
     var isSystemAdmin: Bool { systemRole == "admin" || systemRole == "system_admin" }
 }
 
 struct WeekStartUpdate: Encodable, Sendable {
     let weekStartsOn: Int
+}
+
+struct ShowLunarCalendarUpdate: Encodable, Sendable {
+    let showLunarCalendar: Bool
 }
 
 struct LoginRequest: Encodable, Sendable {

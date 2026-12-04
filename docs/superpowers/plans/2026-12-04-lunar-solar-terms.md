@@ -50,42 +50,42 @@ When false: do not render secondary line.
 
 ### Task 1: Shared solar terms
 
-- [ ] Implement `solar_terms.py` (Asia/Shanghai day of each of 24 terms, years 1900–2100)
-- [ ] Emit `solar-terms.json` (`{"YYYY-MM-DD":"立春",...}`)
-- [ ] Anchor tests: e.g. 2024-02-04/2025-02-03/2026-02-04 立春; 2024-12-21 冬至
-- [ ] README with regen command
-- [ ] Commit: `feat: add shared solar-terms data 1900-2100`
+- [x] Implement `solar_terms.py` (Asia/Shanghai day of each of 24 terms, years 1900–2100)
+- [x] Emit `solar-terms.json` (`{"YYYY-MM-DD":"立春",...}`)
+- [x] Anchor tests: e.g. 2024-02-04/2025-02-03/2026-02-04 立春; 2024-12-21 冬至
+- [x] README with regen command
+- [x] Commit: `feat: add shared solar-terms data 1900-2100`
 
 ### Task 2: Backend preference
 
-- [ ] Migration `show_lunar_calendar BOOLEAN NOT NULL DEFAULT true`
-- [ ] Model + `MeResponse` / `MeUpdate` + `update_me`
-- [ ] Tests for GET default and PATCH
-- [ ] `make codegen`
-- [ ] Commit: `feat: add show_lunar_calendar user preference`
+- [x] Migration `show_lunar_calendar BOOLEAN NOT NULL DEFAULT true`
+- [x] Model + `MeResponse` / `MeUpdate` + `update_me`
+- [x] Tests for GET default and PATCH
+- [x] `make codegen`
+- [x] Commit: `feat: add show_lunar_calendar user preference`
 
 ### Task 3: Web culture labels + layout
 
-- [ ] Copy/sync JSON into web; `calendarCulture.ts` secondary label helper + unit tests
-- [ ] Wire day/week/month: date large, secondary small below; shrink weekday fonts
-- [ ] Account toggle + `useAccountShowLunar` (or fold into me hooks)
-- [ ] i18n keys for account toggle
-- [ ] Commit: `feat(web): calendar lunar/jieqi under day with toggle`
+- [x] Copy/sync JSON into web; `calendarCulture.ts` secondary label helper + unit tests
+- [x] Wire day/week/month: date large, secondary small below; shrink weekday fonts
+- [x] Account toggle + `useAccountShowLunar` (or fold into me hooks)
+- [x] i18n keys for account toggle
+- [x] Commit: `feat(web): calendar lunar/jieqi under day with toggle`
 
 ### Task 4: iOS culture labels + layout
 
-- [ ] Bundle same JSON (resource + project.yml if needed)
-- [ ] Helper + XCTest anchors matching shared data
-- [ ] MonthDayCell + day/week date headers; metrics keep row height stable
-- [ ] Account toggle + `AppSession.updateShowLunarCalendar`
-- [ ] Commit: `feat(ios): calendar lunar/jieqi under day with toggle`
+- [x] Bundle same JSON (resource + project.yml if needed)
+- [x] Helper + XCTest anchors matching shared data
+- [x] MonthDayCell + day/week date headers; metrics keep row height stable
+- [x] Account toggle + `AppSession.updateShowLunarCalendar`
+- [x] Commit: `feat(ios): calendar lunar/jieqi under day with toggle`
 
 ### Task 5: Verify
 
-- [ ] `uv run pytest` (auth + any shared tests)
-- [ ] Web: culture unit tests + `npm run test:i18n`
+- [x] `uv run pytest` (auth + any shared tests)
+- [x] Web: culture unit tests + `npm run test:i18n`
 - [ ] iOS: TimiaTests for labels/metrics when runnable
-- [ ] Ensure web/iOS JSON byte-identical to shared (or hash check script)
+- [x] Ensure web/iOS JSON byte-identical to shared (or hash check script)
 
 ---
 
