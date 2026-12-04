@@ -1554,7 +1554,10 @@ struct ScheduleHomeView: View {
 
     private func beginTodoDragDelete(task: ScheduleTask, frame: CGRect) {
         guard !voiceDock.isActive else { return }
-        withAnimation(reduceMotion ? .easeOut(duration: 0.12) : .snappy(duration: 0.2)) {
+        // Appear without a spring — animated scale made the first frames hitch.
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
             todoDragDelete = TodoDragDeleteSession(task: task, originFrame: frame)
         }
     }
@@ -1574,7 +1577,12 @@ struct ScheduleHomeView: View {
                 point: TodoDragDeleteMath.cardCenter(originFrame: session.originFrame, translation: translation),
                 trashFrame: trash
             )
-        todoDragDelete = session
+        // Finger tracking must not go through implicit animations or the card lags.
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            todoDragDelete = session
+        }
         if session.isOverTrash, !wasHot {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
@@ -5222,12 +5230,6 @@ struct SwipeTaskCard: View {
                 .offset(x: rowOffset)
                 .opacity(isLiftPlaceholder ? 0 : 1)
                 .simultaneousGesture(swipeGesture)
-                // simultaneous so LongPress can arm over the card Buttons; a
-                // moving finger still fails LongPress and leaves swipe intact.
-                .simultaneousGesture(
-                    liftGesture,
-                    including: (liftEnabled && !isUpdating) ? .all : .none
-                )
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
         .background {
@@ -5328,11 +5330,14 @@ struct SwipeTaskCard: View {
     private var taskContent: some View {
         let style = SchedulePriorityStyle(priority: task.priority, colorScheme: colorScheme)
         return HStack(alignment: .center, spacing: 10) {
+            // Completion stays a plain tap — lift is NOT attached here so a
+            // short press never races LongPress and loses the done toggle.
             Button(action: handleToggleCompletion) {
                 Image(systemName: statusIndicatorSymbol)
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(statusIndicatorColor)
                     .frame(width: 30, height: 36)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(isUpdating || isLiftActive)
@@ -5364,6 +5369,11 @@ struct SwipeTaskCard: View {
             }
             .buttonStyle(.plain)
             .disabled(isUpdating || isLiftActive)
+            // Long-press lift only on the title/meta area (0.55s), not the status button.
+            .simultaneousGesture(
+                liftGesture,
+                including: (liftEnabled && !isUpdating) ? .all : .none
+            )
 
             if isUpdating {
                 ProgressView()

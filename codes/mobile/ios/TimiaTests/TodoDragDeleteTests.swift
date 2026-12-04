@@ -2,6 +2,11 @@ import XCTest
 @testable import Timia
 
 final class TodoDragDeleteTests: XCTestCase {
+    func testLongPressIsLongerThanACasualTap() {
+        // Must stay clearly above a normal tap so completion / open-detail still work.
+        XCTAssertGreaterThanOrEqual(TodoDragDeleteMath.longPressDuration, 0.5)
+    }
+
     func testHorizontalIntentMatchesSwipeCardRatio() {
         XCTAssertTrue(TodoDragDeleteMath.isHorizontalIntent(CGSize(width: 20, height: 10)))
         XCTAssertTrue(TodoDragDeleteMath.isHorizontalIntent(CGSize(width: -30, height: 5)))
