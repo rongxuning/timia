@@ -5283,12 +5283,16 @@ struct SwipeTaskCard: View {
         }
 
         switch touchMode {
-        case .idle:
+        case .idle, .yielded:
             break
         case .pending:
             guard TodoDragDeleteMath.exceedsMoveSlop(value.translation) else { return }
-            commitToSwipe()
-            applySwipeTranslation(value.translation)
+            if TodoDragDeleteMath.prefersHorizontalAxis(value.translation) {
+                commitToSwipe()
+                applySwipeTranslation(value.translation)
+            } else {
+                yieldToScroll()
+            }
         case .swipe:
             applySwipeTranslation(value.translation)
         case .drag:
@@ -5303,8 +5307,8 @@ struct SwipeTaskCard: View {
         touchStartedAt = nil
 
         switch mode {
-        case .idle:
-            break
+        case .idle, .yielded:
+            touchMode = .idle
         case .pending:
             touchMode = .idle
             onHorizontalDragActive(false)
@@ -5338,6 +5342,13 @@ struct SwipeTaskCard: View {
     private func commitToSwipe() {
         cancelPendingLongPress()
         touchMode = .swipe
+    }
+
+    private func yieldToScroll() {
+        cancelPendingLongPress()
+        touchMode = .yielded
+        dragTranslation = 0
+        onHorizontalDragActive(false)
     }
 
     private func applySwipeTranslation(_ translation: CGSize) {
@@ -5397,7 +5408,7 @@ struct SwipeTaskCard: View {
         switch touchMode {
         case .idle:
             break
-        case .pending:
+        case .pending, .yielded:
             cancelPendingLongPress()
             touchMode = .idle
             touchStartedAt = nil
@@ -5449,9 +5460,9 @@ struct SwipeTaskCard: View {
                 .opacity(0.82)
             }
             .contentShape(Rectangle())
-            // Keep the gesture alive after lift placeholder kicks in — killing it
-            // mid-drag cancels the delete session.
-            .gesture(titleTouchGesture, including: isUpdating ? .none : .all)
+            // simultaneous so vertical list scroll can continue; exclusive .gesture
+            // with minDistance 0 would eat the title (most of the card).
+            .simultaneousGesture(titleTouchGesture, including: isUpdating ? .none : .all)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(task.title)
@@ -5460,7 +5471,7 @@ struct SwipeTaskCard: View {
                     ? "轻点编辑，左右滑动改状态或优先级，长按拖到垃圾桶删除"
                     : "轻点编辑，左右滑动改状态或优先级"
             )
-            .accessibilityAction(named: "编辑") { onTap() }
+            .accessibilityAction(.default) { onTap() }
 
             if isUpdating {
                 ProgressView()

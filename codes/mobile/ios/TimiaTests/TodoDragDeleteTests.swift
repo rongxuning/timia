@@ -45,6 +45,12 @@ final class TodoDragDeleteTests: XCTestCase {
         XCTAssertFalse(TodoDragDeleteMath.isHorizontalIntent(CGSize(width: 10, height: 10)))
     }
 
+    func testAxisPickYieldsVerticalTravelToScroll() {
+        XCTAssertTrue(TodoDragDeleteMath.prefersHorizontalAxis(CGSize(width: 14, height: 4)))
+        XCTAssertTrue(TodoDragDeleteMath.prefersHorizontalAxis(CGSize(width: 10, height: 10)))
+        XCTAssertFalse(TodoDragDeleteMath.prefersHorizontalAxis(CGSize(width: 4, height: 14)))
+    }
+
     func testTrashFrameSitsAboveDockCentered() {
         let size = CGSize(width: 390, height: 844)
         let safeBottom: CGFloat = 34
