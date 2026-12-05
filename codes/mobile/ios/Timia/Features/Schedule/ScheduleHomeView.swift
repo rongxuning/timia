@@ -309,7 +309,6 @@ struct ScheduleHomeView: View {
             if let todoDragDelete, scheduleRootSize != .zero {
                 TodoDragDeleteOverlay(
                     session: todoDragDelete,
-                    safeAreaBottom: bottomSafeInset,
                     colorScheme: colorScheme,
                     containerSize: scheduleRootSize
                 )
@@ -1556,81 +1555,79 @@ struct ScheduleHomeView: View {
 
     private func beginTodoDragDelete(task: ScheduleTask, frame: CGRect) {
         guard !voiceDock.isActive else { return }
+        let trashFrame = TodoDragDeleteMath.trashFrame(
+            containerSize: scheduleRootSize,
+            safeAreaBottom: bottomSafeInset
+        )
         // Appear without a spring — animated scale made the first frames hitch.
+        // Assigning the optional refreshes the parent once; later moves mutate
+        // @Published fields so only TodoDragDeleteOverlay re-renders.
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             todoDragDelete = TodoDragDeleteSession(
                 task: task,
                 subtitle: ScheduleFormat.todoTimeRange(task),
-                originFrame: frame
+                originFrame: frame,
+                trashFrame: trashFrame
             )
         }
     }
 
     private func moveTodoDragDelete(translation: CGSize, location: CGPoint) {
-        guard var session = todoDragDelete,
-              session.phase == .lifting || session.phase == .dragging else { return }
-        session.phase = .dragging
-        session.translation = translation
-        let trash = TodoDragDeleteMath.trashFrame(
-            containerSize: scheduleRootSize,
-            safeAreaBottom: bottomSafeInset
-        )
+        guard let session = todoDragDelete, session.isFingerTracking else { return }
         let wasHot = session.isOverTrash
-        session.isOverTrash = TodoDragDeleteMath.isOverTrash(point: location, trashFrame: trash)
+        let overTrash = TodoDragDeleteMath.isOverTrash(point: location, trashFrame: session.trashFrame)
             || TodoDragDeleteMath.isOverTrash(
                 point: TodoDragDeleteMath.cardCenter(originFrame: session.originFrame, translation: translation),
-                trashFrame: trash
+                trashFrame: session.trashFrame
             )
-        // Finger tracking must not go through implicit animations or the card lags.
+        // One @Published write — do not replace @State or the schedule re-diffs.
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            todoDragDelete = session
+            session.applyFingerMove(translation: translation, isOverTrash: overTrash)
         }
-        if session.isOverTrash, !wasHot {
+        if overTrash, !wasHot {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
     }
 
     private func endTodoDragDelete(translation: CGSize, location: CGPoint) {
-        guard var session = todoDragDelete else { return }
-        let trash = TodoDragDeleteMath.trashFrame(
-            containerSize: scheduleRootSize,
-            safeAreaBottom: bottomSafeInset
-        )
+        guard let session = todoDragDelete else { return }
+        let trash = session.trashFrame
         let overTrash = TodoDragDeleteMath.isOverTrash(point: location, trashFrame: trash)
             || TodoDragDeleteMath.isOverTrash(
                 point: TodoDragDeleteMath.cardCenter(originFrame: session.originFrame, translation: translation),
                 trashFrame: trash
             )
-            if overTrash {
+        if overTrash {
             let target = CGSize(
                 width: trash.midX - session.originFrame.midX,
                 height: trash.midY - session.originFrame.midY
             )
-            session.phase = .dropping
-            session.isOverTrash = true
-            session.translation = translation
             let task = session.task
             // Remove the row before clearing the overlay so the source card
             // never flashes back at full size between drop and list update.
             withAnimation(.easeInOut(duration: reduceMotion ? 0.12 : 0.2)) {
                 removeTodoTask(task)
             }
-            var dropping = session
+            let duration = reduceMotion ? 0.12 : TodoDragDeleteMath.dropAnimationDuration
+            var dropping = session.visual
+            dropping.phase = .dropping
+            dropping.isOverTrash = true
             dropping.translation = target
             dropping.scale = TodoDragDeleteMath.dropScale
             dropping.opacity = 0
-            let duration = reduceMotion ? 0.12 : TodoDragDeleteMath.dropAnimationDuration
             withAnimation(.easeIn(duration: duration)) {
-                todoDragDelete = dropping
+                session.visual = dropping
             }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
-                todoDragDelete = nil
+                if todoDragDelete === session {
+                    todoDragDelete = nil
+                }
                 await confirmDeleteTodoTask(task)
             }
         } else {
@@ -1644,24 +1641,37 @@ struct ScheduleHomeView: View {
     }
 
     private func cancelTodoDragDeleteAnimated(from translation: CGSize) {
-        guard var session = todoDragDelete, session.phase != .dropping else { return }
+        guard let session = todoDragDelete, session.phase != .dropping else { return }
         let duration = reduceMotion ? 0.12 : TodoDragDeleteMath.cancelAnimationDuration
-        session.phase = .cancelling
-        session.translation = translation
-        todoDragDelete = session
-        var reset = session
+        let taskId = session.task.id
+        // Pin the release pose first (phase leaves finger-tracking so overlay
+        // allows animation). Defer the spring so @Published does not coalesce
+        // the pin + reset into one non-animated jump home.
+        var pinned = session.visual
+        pinned.phase = .cancelling
+        pinned.translation = translation
+        var pinTransaction = Transaction()
+        pinTransaction.disablesAnimations = true
+        withTransaction(pinTransaction) {
+            session.visual = pinned
+        }
+        var reset = pinned
         reset.translation = .zero
         reset.scale = 1
         reset.opacity = 1
         reset.isOverTrash = false
-        withAnimation(.snappy(duration: duration)) {
-            todoDragDelete = reset
-        }
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
-            if todoDragDelete?.task.id == session.task.id,
-               todoDragDelete?.phase == .cancelling {
-                todoDragDelete = nil
+        DispatchQueue.main.async {
+            guard self.todoDragDelete === session else { return }
+            withAnimation(.snappy(duration: duration)) {
+                session.visual = reset
+            }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+                if self.todoDragDelete === session,
+                   self.todoDragDelete?.task.id == taskId,
+                   self.todoDragDelete?.phase == .cancelling {
+                    self.todoDragDelete = nil
+                }
             }
         }
     }

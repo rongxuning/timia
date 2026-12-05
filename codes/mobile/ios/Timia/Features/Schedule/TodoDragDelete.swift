@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Card frame in the `scheduleRoot` coordinate space (for lift overlay alignment).
@@ -117,19 +118,86 @@ enum TodoDragDeletePhase: Equatable {
     case cancelling
 }
 
-struct TodoDragDeleteSession: Equatable {
-    let task: ScheduleTask
-    /// Matches the live row subtitle (`todoTimeRange`), not project name.
-    let subtitle: String
-    let originFrame: CGRect
+/// High-frequency drag chrome — assigned as one value so each finger sample
+/// publishes a single `objectWillChange` (not one per field).
+struct TodoDragDeleteVisual: Equatable {
     var translation: CGSize = .zero
     var scale: CGFloat = TodoDragDeleteMath.liftScale
     var opacity: Double = 1
     var isOverTrash: Bool = false
     var phase: TodoDragDeletePhase = .lifting
 
+    var isFingerTracking: Bool {
+        phase == .lifting || phase == .dragging
+    }
+}
+
+/// Drag-delete chrome owned as a reference so finger moves only refresh the overlay.
+///
+/// `ScheduleHomeView` holds this in `@State` and must only read stable fields
+/// (`task.id`, presence). `visual` is `@Published` and observed by
+/// `TodoDragDeleteOverlay` alone.
+@MainActor
+final class TodoDragDeleteSession: ObservableObject {
+    let task: ScheduleTask
+    /// Matches the live row subtitle (`todoTimeRange`), not project name.
+    let subtitle: String
+    let originFrame: CGRect
+    /// Cached at lift so move samples skip dock math.
+    let trashFrame: CGRect
+
+    @Published var visual = TodoDragDeleteVisual()
+
+    init(
+        task: ScheduleTask,
+        subtitle: String,
+        originFrame: CGRect,
+        trashFrame: CGRect
+    ) {
+        self.task = task
+        self.subtitle = subtitle
+        self.originFrame = originFrame
+        self.trashFrame = trashFrame
+    }
+
+    var translation: CGSize {
+        get { visual.translation }
+        set { visual.translation = newValue }
+    }
+
+    var scale: CGFloat {
+        get { visual.scale }
+        set { visual.scale = newValue }
+    }
+
+    var opacity: Double {
+        get { visual.opacity }
+        set { visual.opacity = newValue }
+    }
+
+    var isOverTrash: Bool {
+        get { visual.isOverTrash }
+        set { visual.isOverTrash = newValue }
+    }
+
+    var phase: TodoDragDeletePhase {
+        get { visual.phase }
+        set { visual.phase = newValue }
+    }
+
+    var isFingerTracking: Bool { visual.isFingerTracking }
+
     var floatingFrame: CGRect {
         originFrame.offsetBy(dx: translation.width, dy: translation.height)
+    }
+
+    /// Single publish for finger tracking updates.
+    func applyFingerMove(translation: CGSize, isOverTrash: Bool) {
+        var next = visual
+        next.phase = .dragging
+        next.translation = translation
+        next.isOverTrash = isOverTrash
+        visual = next
     }
 }
 
@@ -188,7 +256,8 @@ struct TodoDeleteDropZone: View {
         ZStack {
             Circle()
                 .fill(Color(hex: "#EF4444"))
-                .shadow(color: Color(hex: "#EF4444").opacity(0.28), radius: 10, y: 4)
+                // Soft shadow while idle-looking; keep cheap during finger tracking.
+                .shadow(color: Color(hex: "#EF4444").opacity(isHot ? 0.22 : 0.18), radius: 6, y: 3)
             TodoTrashGlyph(isOpen: isHot)
         }
         .frame(width: TodoDragDeleteMath.trashDiameter, height: TodoDragDeleteMath.trashDiameter)
@@ -204,8 +273,7 @@ struct TodoDeleteDropZone: View {
                 .offset(y: TodoDragDeleteMath.trashDiameter + 8)
                 .accessibilityHidden(!isHot)
         }
-        // Icon / caption swap only — no scale pulse (that felt hitchy while dragging).
-        .animation(.easeOut(duration: 0.12), value: isHot)
+        // Instant swap while dragging — animated isHot was hitchy near the edge.
         .accessibilityIdentifier("todo-delete-dropzone")
         .accessibilityLabel(isHot ? "松手即可删除" : "删除任务")
     }
@@ -213,37 +281,34 @@ struct TodoDeleteDropZone: View {
 
 /// Full-screen overlay: trash zone + floating card clone.
 struct TodoDragDeleteOverlay: View {
-    let session: TodoDragDeleteSession
-    let safeAreaBottom: CGFloat
+    @ObservedObject var session: TodoDragDeleteSession
     let colorScheme: ColorScheme
     let containerSize: CGSize
 
-    private var trashFrame: CGRect {
-        TodoDragDeleteMath.trashFrame(containerSize: containerSize, safeAreaBottom: safeAreaBottom)
-    }
-
     var body: some View {
+        let visual = session.visual
         // Sized to the measured schedule root — do not use ignoresSafeArea Color
         // as a ZStack child (that expands the parent and desyncs lift geometry).
         ZStack {
-            Color.black.opacity(session.phase == .dropping ? 0.1 : 0.04)
+            Color.black.opacity(visual.phase == .dropping ? 0.1 : 0.04)
                 .allowsHitTesting(false)
 
-            TodoDeleteDropZone(isHot: session.isOverTrash)
-                .position(x: trashFrame.midX, y: trashFrame.midY)
+            TodoDeleteDropZone(isHot: visual.isOverTrash)
+                .position(x: session.trashFrame.midX, y: session.trashFrame.midY)
                 .allowsHitTesting(false)
 
-            floatingCard
+            floatingCard(tracking: visual.isFingerTracking)
                 .frame(width: session.originFrame.width, height: session.originFrame.height)
-                .scaleEffect(session.scale)
-                .opacity(session.opacity)
+                .scaleEffect(visual.scale)
+                .opacity(visual.opacity)
                 .position(
-                    x: session.originFrame.midX + session.translation.width,
-                    y: session.originFrame.midY + session.translation.height
+                    x: session.originFrame.midX + visual.translation.width,
+                    y: session.originFrame.midY + visual.translation.height
                 )
-                // Follow the finger without implicit animation lag.
+                // Kill implicit animation only while the finger drives position.
+                // Cancel/drop springs must keep their withAnimation transaction.
                 .transaction { transaction in
-                    if session.phase == .dragging || session.phase == .lifting {
+                    if visual.phase == .lifting || visual.phase == .dragging {
                         transaction.animation = nil
                     }
                 }
@@ -253,7 +318,7 @@ struct TodoDragDeleteOverlay: View {
         .allowsHitTesting(false)
     }
 
-    private var floatingCard: some View {
+    private func floatingCard(tracking: Bool) -> some View {
         let style = SchedulePriorityStyle(priority: session.task.priority, colorScheme: colorScheme)
         return HStack(alignment: .center, spacing: 10) {
             Image(systemName: statusSymbol)
@@ -292,7 +357,12 @@ struct TodoDragDeleteOverlay: View {
                 .padding(.vertical, 8)
         }
         .clipShape(RoundedRectangle(cornerRadius: 14))
-        .shadow(color: TimiaTheme.shadow.opacity(0.35), radius: 10, y: 6)
+        // Soft shadows re-rasterize every move; keep a light contact shadow only.
+        .shadow(
+            color: TimiaTheme.shadow.opacity(tracking ? 0.2 : 0.35),
+            radius: tracking ? 4 : 10,
+            y: tracking ? 3 : 6
+        )
     }
 
     private var statusSymbol: String {
