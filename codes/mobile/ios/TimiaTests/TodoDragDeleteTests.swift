@@ -98,4 +98,44 @@ final class TodoDragDeleteTests: XCTestCase {
         XCTAssertEqual(center.x, origin.midX + 10, accuracy: 0.01)
         XCTAssertEqual(center.y, origin.midY - 40, accuracy: 0.01)
     }
+
+    @MainActor
+    func testApplyFingerMoveUpdatesVisualInOneShot() {
+        let session = TodoDragDeleteSession(
+            task: ScheduleTask(
+                id: "t1",
+                title: "拖删",
+                body: nil,
+                color: "#000",
+                status: "todo",
+                priority: "2",
+                startAt: nil,
+                endAt: nil,
+                completedAt: nil,
+                details: nil,
+                version: 1,
+                createdBy: nil,
+                assignee: nil,
+                participants: nil,
+                location: nil,
+                workspaceId: "w",
+                workspaceName: "W",
+                projectId: "p",
+                projectName: "P"
+            ),
+            subtitle: "全天",
+            originFrame: CGRect(x: 0, y: 0, width: 100, height: 40),
+            trashFrame: CGRect(x: 50, y: 400, width: 64, height: 64)
+        )
+        XCTAssertTrue(session.visual.isFingerTracking)
+        session.applyFingerMove(
+            translation: CGSize(width: 8, height: -20),
+            isOverTrash: true
+        )
+        XCTAssertEqual(session.visual.phase, .dragging)
+        XCTAssertEqual(session.visual.translation.width, 8, accuracy: 0.01)
+        XCTAssertEqual(session.visual.translation.height, -20, accuracy: 0.01)
+        XCTAssertTrue(session.visual.isOverTrash)
+        XCTAssertTrue(session.visual.isFingerTracking)
+    }
 }
