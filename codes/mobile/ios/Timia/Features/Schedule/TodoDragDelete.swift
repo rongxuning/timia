@@ -305,9 +305,10 @@ struct TodoDragDeleteOverlay: View {
                     x: session.originFrame.midX + visual.translation.width,
                     y: session.originFrame.midY + visual.translation.height
                 )
-                // Follow the finger without implicit animation lag.
+                // Kill implicit animation only while the finger drives position.
+                // Cancel/drop springs must keep their withAnimation transaction.
                 .transaction { transaction in
-                    if visual.isFingerTracking {
+                    if visual.phase == .lifting || visual.phase == .dragging {
                         transaction.animation = nil
                     }
                 }

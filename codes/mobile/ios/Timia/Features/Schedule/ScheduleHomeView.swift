@@ -1644,24 +1644,34 @@ struct ScheduleHomeView: View {
         guard let session = todoDragDelete, session.phase != .dropping else { return }
         let duration = reduceMotion ? 0.12 : TodoDragDeleteMath.cancelAnimationDuration
         let taskId = session.task.id
-        var cancelling = session.visual
-        cancelling.phase = .cancelling
-        cancelling.translation = translation
-        session.visual = cancelling
-        var reset = cancelling
+        // Pin the release pose first (phase leaves finger-tracking so overlay
+        // allows animation). Defer the spring so @Published does not coalesce
+        // the pin + reset into one non-animated jump home.
+        var pinned = session.visual
+        pinned.phase = .cancelling
+        pinned.translation = translation
+        var pinTransaction = Transaction()
+        pinTransaction.disablesAnimations = true
+        withTransaction(pinTransaction) {
+            session.visual = pinned
+        }
+        var reset = pinned
         reset.translation = .zero
         reset.scale = 1
         reset.opacity = 1
         reset.isOverTrash = false
-        withAnimation(.snappy(duration: duration)) {
-            session.visual = reset
-        }
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
-            if todoDragDelete === session,
-               todoDragDelete?.task.id == taskId,
-               todoDragDelete?.phase == .cancelling {
-                todoDragDelete = nil
+        DispatchQueue.main.async {
+            guard self.todoDragDelete === session else { return }
+            withAnimation(.snappy(duration: duration)) {
+                session.visual = reset
+            }
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+                if self.todoDragDelete === session,
+                   self.todoDragDelete?.task.id == taskId,
+                   self.todoDragDelete?.phase == .cancelling {
+                    self.todoDragDelete = nil
+                }
             }
         }
     }
