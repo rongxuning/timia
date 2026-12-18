@@ -52,6 +52,7 @@ targets:
           - fetch
         BGTaskSchedulerPermittedIdentifiers:
           - online.timia.ios.health-refresh
+          - online.timia.ios.screen-notification-midnight
     dependencies:
       - sdk: Contacts.framework
       - sdk: HealthKit.framework

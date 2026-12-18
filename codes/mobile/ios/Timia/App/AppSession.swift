@@ -199,7 +199,7 @@ final class AppSession: ObservableObject {
                 try? await NotificationAPI(client: notifications).unregisterDeviceToken(pushToken)
             }
             PushTokenStore.shared.clear()
-            await ScreenNotificationManager.shared.endActivity()
+            await ScreenNotificationManager.shared.stopAndEnd()
             guard let token = await credentials.takeAccessTokenAndClearSession() else { return }
             var request = URLRequest(url: baseURL.appending(path: "/auth/mobile/logout"))
             request.httpMethod = "POST"
@@ -210,7 +210,7 @@ final class AppSession: ObservableObject {
     }
 
     private func invalidateSession() async {
-        await ScreenNotificationManager.shared.endActivity()
+        await ScreenNotificationManager.shared.stopAndEnd()
         await credentials.clearSession()
         state = .signedOut
     }

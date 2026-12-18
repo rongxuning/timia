@@ -374,6 +374,152 @@ final class ScreenNotificationContentBuilderTests: XCTestCase {
         XCTAssertEqual(ScreenNotificationContentBuilder.refreshAction(for: state), .startOrUpdate)
     }
 
+    func testNextMidnightIsStartOfFollowingDay() {
+        let calendar = shanghaiCalendar()
+        let lateEvening = calendar.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 23, minute: 59))!
+        let next = ScreenNotificationDaySchedule.nextMidnight(after: lateEvening, calendar: calendar)
+        XCTAssertEqual(ScreenNotificationContentBuilder.dayKey(next, calendar: calendar), "2026-12-19")
+        XCTAssertEqual(calendar.component(.hour, from: next), 0)
+        XCTAssertEqual(calendar.component(.minute, from: next), 0)
+    }
+
+    func testNextMidnightAtExactMidnightIsTomorrow() {
+        let calendar = shanghaiCalendar()
+        let midnight = calendar.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 0, minute: 0))!
+        let next = ScreenNotificationDaySchedule.nextMidnight(after: midnight, calendar: calendar)
+        XCTAssertEqual(ScreenNotificationContentBuilder.dayKey(next, calendar: calendar), "2026-12-20")
+    }
+
+    func testDayRolledOverAfterMidnight() {
+        let calendar = shanghaiCalendar()
+        let afterMidnight = calendar.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 0, minute: 1))!
+        XCTAssertTrue(
+            ScreenNotificationDaySchedule.dayRolledOver(
+                previousDayKey: "2026-12-18",
+                now: afterMidnight,
+                calendar: calendar
+            )
+        )
+        XCTAssertFalse(
+            ScreenNotificationDaySchedule.dayRolledOver(
+                previousDayKey: "2026-12-19",
+                now: afterMidnight,
+                calendar: calendar
+            )
+        )
+        XCTAssertFalse(
+            ScreenNotificationDaySchedule.dayRolledOver(
+                previousDayKey: nil,
+                now: afterMidnight,
+                calendar: calendar
+            )
+        )
+    }
+
+    func testIntervalUntilNextCheckIsPositiveBeforeMidnight() {
+        let calendar = shanghaiCalendar()
+        let lateEvening = calendar.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 23, minute: 59))!
+        let interval = ScreenNotificationDaySchedule.intervalUntilNextCheck(now: lateEvening, calendar: calendar)
+        XCTAssertGreaterThan(interval, 0)
+        XCTAssertLessThanOrEqual(interval, 61)
+    }
+
+    func testTodayTasksAfterRolloverStartLiveActivity() {
+        let calendar = shanghaiCalendar()
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 0, minute: 5))!
+        let state = ScreenNotificationContentBuilder.makeContentState(
+            todos: [
+                task(
+                    id: "today",
+                    title: "晨会",
+                    status: "todo",
+                    startAt: "2026-12-19T09:00:00+08:00",
+                    endAt: "2026-12-19T10:00:00+08:00"
+                ),
+            ],
+            now: now,
+            calendar: calendar
+        )
+        XCTAssertTrue(state.hasDisplayableTasks)
+        XCTAssertEqual(state.notStartedTodos.map(\.id), ["today"])
+        XCTAssertEqual(ScreenNotificationContentBuilder.refreshAction(for: state), .startOrUpdate)
+    }
+
+    func testCompletedAndNewTasksRebuildIslandRows() {
+        let calendar = shanghaiCalendar()
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 11))!
+        let before = ScreenNotificationContentBuilder.makeContentState(
+            todos: [
+                task(
+                    id: "keep",
+                    title: "写周报",
+                    status: "todo",
+                    startAt: "2026-12-19T15:00:00+08:00",
+                    endAt: "2026-12-19T16:00:00+08:00"
+                ),
+                task(
+                    id: "finish",
+                    title: "晨会",
+                    status: "todo",
+                    startAt: "2026-12-19T09:00:00+08:00",
+                    endAt: "2026-12-19T10:00:00+08:00"
+                ),
+            ],
+            now: now,
+            calendar: calendar
+        )
+        XCTAssertEqual(before.notStartedTodos.map(\.id), ["keep", "finish"])
+
+        let afterComplete = ScreenNotificationContentBuilder.makeContentState(
+            todos: [
+                task(
+                    id: "keep",
+                    title: "写周报",
+                    status: "todo",
+                    startAt: "2026-12-19T15:00:00+08:00",
+                    endAt: "2026-12-19T16:00:00+08:00"
+                ),
+                task(
+                    id: "finish",
+                    title: "晨会",
+                    status: "done",
+                    startAt: "2026-12-19T09:00:00+08:00",
+                    endAt: "2026-12-19T10:00:00+08:00"
+                ),
+            ],
+            now: now,
+            calendar: calendar
+        )
+        XCTAssertEqual(afterComplete.notStartedTodos.map(\.id), ["keep"])
+        XCTAssertEqual(afterComplete.lockScreenItems().map(\.id), ["keep"])
+        XCTAssertEqual(afterComplete.workingCount, 1)
+
+        let afterAdd = ScreenNotificationContentBuilder.makeContentState(
+            todos: [
+                task(
+                    id: "keep",
+                    title: "写周报",
+                    status: "todo",
+                    startAt: "2026-12-19T15:00:00+08:00",
+                    endAt: "2026-12-19T16:00:00+08:00"
+                ),
+                task(
+                    id: "new",
+                    title: "新任务",
+                    status: "todo",
+                    startAt: "2026-12-19T18:00:00+08:00",
+                    endAt: "2026-12-19T19:00:00+08:00"
+                ),
+            ],
+            now: now,
+            calendar: calendar
+        )
+        XCTAssertEqual(afterAdd.notStartedTodos.map(\.id), ["keep", "new"])
+        XCTAssertEqual(afterAdd.lockScreenItems().map(\.id), ["keep", "new"])
+        XCTAssertEqual(afterAdd.workingCount, 2)
+        XCTAssertEqual(ScreenNotificationContentBuilder.refreshAction(for: afterAdd), .startOrUpdate)
+    }
+
     func testPreferenceRoundTrip() {
         let previous = ScreenNotificationPreference.current
         defer { ScreenNotificationPreference.current = previous }

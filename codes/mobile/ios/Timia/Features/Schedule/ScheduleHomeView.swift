@@ -210,6 +210,7 @@ struct ScheduleHomeView: View {
                             draft: stickyDraft,
                             isEditorPresented: $isStickyNoteEditorPresented,
                             onTaskCreated: { _ in
+                                ScreenNotificationManager.shared.scheduleDidChange(api: session.api)
                                 Task { await loadVisibleContent(force: true) }
                             }
                         )
