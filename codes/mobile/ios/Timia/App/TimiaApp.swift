@@ -48,6 +48,8 @@ private struct RootView: View {
             MainTabView(user: user)
                 .screenNotificationPrompt()
                 .task {
+                    ScreenNotificationManager.shared.beginSession(api: session.api)
+                    await ScreenNotificationManager.shared.startIfAllowed(api: session.api)
                     await HealthBackgroundDelivery.shared.start(api: session.api)
                     await HealthBackgroundDelivery.shared.catchUp()
                 }
@@ -72,6 +74,7 @@ private struct RootView: View {
                     case .background:
                         leftForeground = true
                         HealthBackgroundDelivery.shared.scheduleAppRefresh()
+                        ScreenNotificationBackgroundRefresh.scheduleNextMidnight()
                     case .inactive:
                         break
                     @unknown default:

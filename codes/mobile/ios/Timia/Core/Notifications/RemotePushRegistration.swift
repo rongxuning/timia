@@ -68,6 +68,7 @@ final class TimiaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         HealthBackgroundRefresh.register()
+        ScreenNotificationBackgroundRefresh.register()
         UNUserNotificationCenter.current().delegate = self
         WeChatSDKBridge.setAuthCompletion { errCode, code, state in
             let codeText = code

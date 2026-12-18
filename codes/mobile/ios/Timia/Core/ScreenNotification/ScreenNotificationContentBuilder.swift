@@ -87,7 +87,45 @@ enum ScreenNotificationContentBuilder {
             components.day ?? 0
         )
     }
+}
 
+/// Calendar helpers for the post-midnight Live Activity check.
+enum ScreenNotificationDaySchedule {
+    /// Next local midnight strictly after `date`. At 00:00:00 this is tomorrow.
+    static func nextMidnight(after date: Date, calendar: Calendar = .current) -> Date {
+        let start = calendar.startOfDay(for: date)
+        return calendar.date(byAdding: .day, value: 1, to: start)
+            ?? date.addingTimeInterval(24 * 60 * 60)
+    }
+
+    /// Seconds until the next midnight check, plus a one-second pad so `Date()` is the new day.
+    static func intervalUntilNextCheck(now: Date = Date(), calendar: Calendar = .current) -> TimeInterval {
+        let next = nextMidnight(after: now, calendar: calendar).addingTimeInterval(1)
+        return max(1, next.timeIntervalSince(now))
+    }
+
+    /// True when a previous successful check belongs to an earlier calendar day.
+    static func dayRolledOver(
+        previousDayKey: String?,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Bool {
+        guard let previousDayKey else { return false }
+        return previousDayKey != ScreenNotificationContentBuilder.dayKey(now, calendar: calendar)
+    }
+
+    /// ActivityKit can start a new Live Activity only while the app is active.
+    /// An already-running activity can still be updated from a background wake.
+    static func shouldRequestNewActivity(hasExistingActivity: Bool, isAppActive: Bool) -> Bool {
+        !hasExistingActivity && isAppActive
+    }
+
+    static func shouldDeferNewActivityStart(hasExistingActivity: Bool, isAppActive: Bool) -> Bool {
+        !hasExistingActivity && !isAppActive
+    }
+}
+
+extension ScreenNotificationContentBuilder {
     private static func mergedOverdue(
         dayTasks: [ScheduleTask],
         overdue: [ScheduleTask],
