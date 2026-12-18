@@ -38,7 +38,16 @@ final class ScreenNotificationManager: ObservableObject {
     private var acceptingUpdates = true
 
     var canScheduleBackgroundRefresh: Bool {
-        acceptingUpdates && preference == .allowed && api != nil
+        // A wake may miss the API attach window; still keep the next midnight request.
+        acceptingUpdates && preference == .allowed && Self.hasStoredSession()
+    }
+
+    private static func hasStoredSession() -> Bool {
+        let keychain = KeychainStore()
+        let refresh = keychain.readString(KeychainStore.Account.refreshToken) != nil
+        let session = keychain.readString(KeychainStore.Account.sessionID) != nil
+        let legacy = keychain.readString(KeychainStore.Account.legacyAccessToken) != nil
+        return (refresh && session) || legacy
     }
 
     private init() {
