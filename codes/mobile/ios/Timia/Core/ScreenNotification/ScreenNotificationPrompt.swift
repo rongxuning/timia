@@ -30,6 +30,7 @@ struct ScreenNotificationPromptModifier: ViewModifier {
             try? await Task.sleep(for: .milliseconds(600))
             showPrompt = true
         case .allowed:
+            manager.beginSession(api: session.api)
             await manager.startIfAllowed(api: session.api)
         case .denied:
             break

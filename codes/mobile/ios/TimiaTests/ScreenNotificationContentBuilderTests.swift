@@ -416,6 +416,33 @@ final class ScreenNotificationContentBuilderTests: XCTestCase {
         )
     }
 
+    func testBackgroundWakeDefersStartingANewLiveActivity() {
+        XCTAssertTrue(
+            ScreenNotificationDaySchedule.shouldDeferNewActivityStart(
+                hasExistingActivity: false,
+                isAppActive: false
+            )
+        )
+        XCTAssertFalse(
+            ScreenNotificationDaySchedule.shouldRequestNewActivity(
+                hasExistingActivity: false,
+                isAppActive: false
+            )
+        )
+        XCTAssertTrue(
+            ScreenNotificationDaySchedule.shouldRequestNewActivity(
+                hasExistingActivity: false,
+                isAppActive: true
+            )
+        )
+        XCTAssertFalse(
+            ScreenNotificationDaySchedule.shouldDeferNewActivityStart(
+                hasExistingActivity: true,
+                isAppActive: false
+            )
+        )
+    }
+
     func testIntervalUntilNextCheckIsPositiveBeforeMidnight() {
         let calendar = shanghaiCalendar()
         let lateEvening = calendar.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 23, minute: 59))!

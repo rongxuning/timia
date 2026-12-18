@@ -48,7 +48,7 @@ private struct RootView: View {
             MainTabView(user: user)
                 .screenNotificationPrompt()
                 .task {
-                    ScreenNotificationManager.shared.bind(api: session.api)
+                    ScreenNotificationManager.shared.beginSession(api: session.api)
                     await ScreenNotificationManager.shared.startIfAllowed(api: session.api)
                     await HealthBackgroundDelivery.shared.start(api: session.api)
                     await HealthBackgroundDelivery.shared.catchUp()

@@ -113,6 +113,16 @@ enum ScreenNotificationDaySchedule {
         guard let previousDayKey else { return false }
         return previousDayKey != ScreenNotificationContentBuilder.dayKey(now, calendar: calendar)
     }
+
+    /// ActivityKit can start a new Live Activity only while the app is active.
+    /// An already-running activity can still be updated from a background wake.
+    static func shouldRequestNewActivity(hasExistingActivity: Bool, isAppActive: Bool) -> Bool {
+        !hasExistingActivity && isAppActive
+    }
+
+    static func shouldDeferNewActivityStart(hasExistingActivity: Bool, isAppActive: Bool) -> Bool {
+        !hasExistingActivity && !isAppActive
+    }
 }
 
 extension ScreenNotificationContentBuilder {
