@@ -88,7 +88,7 @@ final class ScreenNotificationManager: ObservableObject {
             acceptingUpdates = false
             invalidateInFlightWork()
             stopMonitoring()
-            api = nil
+            self.api = nil
             pendingForegroundStart = false
             await endActivity()
         }
@@ -173,7 +173,7 @@ final class ScreenNotificationManager: ObservableObject {
         acceptingUpdates = false
         invalidateInFlightWork()
         stopMonitoring()
-        api = nil
+        self.api = nil
         pendingForegroundStart = false
         lastCheckedDayKey = nil
         lastSuccessfulRefreshAt = nil
