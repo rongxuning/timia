@@ -5,7 +5,7 @@ description: Use when calling Timia MCP tools, connecting to timia-mcp or https:
 
 # Using Timia MCP
 
-Cursor 里 MCP 服务器名是 **`timia-mcp`**（不是 `timia-prod` / `timia`）。先 `GetDynamicTools` 再调 tool。
+Cursor 里 MCP 服务器名是 **`timia-mcp`**（不是 `timia-prod` / `timia`）。先 `GetDynamicTools` 再调 tool。持仓截图导入见 `timia-stock-import`。
 
 ## Session start
 
