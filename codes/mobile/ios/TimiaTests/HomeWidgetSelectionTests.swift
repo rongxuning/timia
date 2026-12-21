@@ -1,0 +1,144 @@
+import XCTest
+@testable import Timia
+
+final class HomeWidgetSelectionTests: XCTestCase {
+    func testTodayKeepsTodoDoingDoneAndDropsArchived() {
+        let columns = [
+            "todo": [task("t1", status: "todo")],
+            "doing": [task("d1", status: "doing")],
+            "done": [task("c1", status: "done")],
+            "archived": [task("a1", status: "archived")],
+        ]
+        let result = homeWidgetTodayTasks(columns: columns)
+        XCTAssertEqual(result.tasks.map(\.id), ["t1", "d1", "c1"])
+        XCTAssertEqual(result.overflow, 0)
+    }
+
+    func testTodayCapsAtFiftyAndReportsOverflow() {
+        let todos = (0..<51).map { task("t\($0)", status: "todo") }
+        let result = homeWidgetTodayTasks(columns: ["todo": todos])
+        XCTAssertEqual(result.tasks.count, 50)
+        XCTAssertEqual(result.overflow, 1)
+        XCTAssertEqual(result.tasks.first?.id, "t0")
+    }
+
+    func testTodayOverflowUsesServerTotalsWhenDonePageIsPartial() {
+        let columns = [
+            "todo": [task("t1", status: "todo")],
+            "doing": [task("d1", status: "doing")],
+            "done": (0..<20).map { task("c\($0)", status: "done") },
+        ]
+        let result = homeWidgetTodayTasks(
+            columns: columns,
+            totals: ["todo": 1, "doing": 1, "done": 60]
+        )
+        XCTAssertEqual(result.tasks.count, 22)
+        XCTAssertEqual(result.overflow, 40)
+        XCTAssertTrue(
+            homeWidgetNeedsMoreDone(activeCount: 2, fetchedDone: 20, doneTotal: 60)
+        )
+        XCTAssertFalse(
+            homeWidgetNeedsMoreDone(activeCount: 40, fetchedDone: 10, doneTotal: 60)
+        )
+    }
+
+    func testFutureAndOverdueKeepThree() {
+        let items = (0..<5).map { task("f\($0)", status: "todo") }
+        XCTAssertEqual(homeWidgetPrefix(items, limit: 3).map(\.id), ["f0", "f1", "f2"])
+    }
+
+    func testToggleStatus() {
+        XCTAssertEqual(nextHomeWidgetTodoStatus("todo"), "done")
+        XCTAssertEqual(nextHomeWidgetTodoStatus("doing"), "done")
+        XCTAssertEqual(nextHomeWidgetTodoStatus("done"), "todo")
+    }
+
+    func testMonthGridIsSixRowsAndKeepsOneChip() {
+        let cells = homeWidgetMonthCells(
+            year: 2026,
+            month: 10,
+            weekStartsOn: 1,
+            tasksByDay: [
+                "2026-10-14": [
+                    task("a", status: "todo", title: "韩国旅行日记"),
+                    task("b", status: "done", title: "第二件"),
+                ]
+            ],
+            chipLimit: 1
+        )
+        XCTAssertEqual(cells.count, 42)
+        let day = cells.first { $0.dayKey == "2026-10-14" }
+        XCTAssertEqual(day?.chipTitle, "韩国旅行…")
+        XCTAssertEqual(day?.extraCount, 1)
+        XCTAssertEqual(day?.isCompleted, false)
+    }
+
+    func testWeekStartMovesOctober2026() {
+        XCTAssertNil(homeWidgetMonthCells(year: 2026, month: 10, weekStartsOn: 1, tasksByDay: [:], chipLimit: 1)[2].dayNumber)
+        XCTAssertEqual(homeWidgetMonthCells(year: 2026, month: 10, weekStartsOn: 1, tasksByDay: [:], chipLimit: 1)[3].dayNumber, 1)
+        XCTAssertEqual(homeWidgetMonthCells(year: 2026, month: 10, weekStartsOn: 6, tasksByDay: [:], chipLimit: 0)[5].dayNumber, 1)
+        XCTAssertEqual(homeWidgetMonthCells(year: 2026, month: 10, weekStartsOn: 7, tasksByDay: [:], chipLimit: 0)[4].dayNumber, 1)
+    }
+
+    func testMonthSegmentCoversSpannedDaysOnly() {
+        let item = task("span", status: "todo")
+        let week = CalendarWeek(
+            days: [
+                CalendarDay(key: "2026-10-12", day: 12, inMonth: true),
+                CalendarDay(key: "2026-10-13", day: 13, inMonth: true),
+                CalendarDay(key: "2026-10-14", day: 14, inMonth: true),
+            ],
+            segments: [
+                CalendarSegment(
+                    item: item,
+                    colStart: 1,
+                    colSpan: 2,
+                    lane: 0,
+                    roundLeft: true,
+                    roundRight: true
+                )
+            ]
+        )
+        let tasks = homeWidgetMonthTasks(from: [week])
+        XCTAssertEqual(tasks["2026-10-12"]?.map(\.id), ["span"])
+        XCTAssertEqual(tasks["2026-10-13"]?.map(\.id), ["span"])
+        XCTAssertNil(tasks["2026-10-14"])
+    }
+
+    func testReloadDateUsesMidnightWhenCloserThanThirtyMinutes() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 10, day: 14, hour: 23, minute: 50))!
+        let next = HomeWidgetReload.nextDate(after: now, calendar: calendar)
+        let expected = calendar.date(from: DateComponents(year: 2026, month: 10, day: 15, hour: 0, minute: 0))!
+        XCTAssertEqual(next, expected)
+    }
+}
+
+func homeWidgetTestTask(_ id: String, status: String, title: String = "任务") -> ScheduleTask {
+    ScheduleTask(
+        id: id,
+        title: title,
+        body: nil,
+        color: "#64748B",
+        status: status,
+        priority: nil,
+        startAt: nil,
+        endAt: nil,
+        completedAt: nil,
+        details: nil,
+        version: 1,
+        createdBy: nil,
+        assignee: nil,
+        participants: nil,
+        location: nil,
+        workspaceId: "ws",
+        workspaceName: "空间",
+        projectId: "pj",
+        projectName: "项目"
+    )
+}
+
+private func task(_ id: String, status: String, title: String = "任务") -> ScheduleTask {
+    homeWidgetTestTask(id, status: status, title: title)
+}

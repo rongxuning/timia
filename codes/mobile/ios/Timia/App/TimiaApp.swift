@@ -12,7 +12,11 @@ struct TimiaApp: App {
                 .tint(TimiaTheme.primary)
                 .task { await session.restore() }
                 .onOpenURL { url in
-                    WeChatSceneRouter.open(url: url)
+                    if let link = HomeWidgetLink.parse(url) {
+                        session.pendingHomeWidgetLink = link
+                    } else {
+                        WeChatSceneRouter.open(url: url)
+                    }
                 }
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                     WeChatSceneRouter.continueActivity(activity)

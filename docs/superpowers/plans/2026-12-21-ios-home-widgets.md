@@ -240,7 +240,7 @@ func homeWidgetMonthCells(
 }
 ```
 
-`monthTaskTitle` 在 `MonthDayLayout.swift`，`leadingWeekdayBlanks` 与 `timiaCalendar` 在 `CalendarWeekTitle.swift`，`isCalendarTaskCompleted` 在 `CalendarCompletedCardStyle.swift`。这三个文件都要列入 `TimiaWidget` 的 sources，否则扩展编不过。`CalendarWeekTitle.swift` 若还依赖别的类型，把被依赖的纯函数文件一并列入，不要把整个 `ScheduleHomeView.swift` 编进扩展。
+`monthTaskTitle` 在 `MonthDayLayout.swift`，`leadingWeekdayBlanks` 与 `timiaCalendar` 在 `CalendarWeekTitle.swift`，`isCalendarTaskCompleted` 在 `CalendarCompletedCardStyle.swift`。这三个文件都要列入 `TimiaWidget` 的 sources，否则扩展编不过。`CalendarWeekTitle.swift` 若还依赖别的类型，把被依赖的纯函数文件一并列入，不要把整个 `ScheduleHomeView.swift` 编进扩展。`TimiaWidget` 还要编入 `APIModels.swift`、`TimiaTheme.swift`、`SchedulePriorityAccent.swift` 和 `Assets.xcassets`，因为挑选函数使用 `ScheduleTask`，视图使用 `TimiaTheme.primary` 和 `AccentColor`。
 
 - [ ] **Step 4: 再跑 `HomeWidgetSelectionTests`**
 
@@ -341,7 +341,7 @@ git commit -m "feat(ios): persist home widget snapshot in the app group"
 **Interfaces:**
 - Produces:
   - `enum SharedMobileSession`
-  - `static let keychainAccessGroup = "online.timia.ios.shared"`（entitlements 里写 `$(AppIdentifierPrefix)online.timia.ios.shared`）
+  - `static func sharedAccessGroup() -> String?`：运行时读出 team prefix，拼成 `TEAMID.online.timia.ios.shared`。entitlements 写 `$(AppIdentifierPrefix)online.timia.ios.shared`。
   - `static func accessTokenIfFresh(now: Date = Date()) -> String?`
   - `static func saveAccessToken(_ token: String, expiresAt: Date)`
   - `static func withRefreshLock<T>(_ body: () async throws -> T) async throws -> T`
@@ -368,7 +368,7 @@ func testTokenInsideThirtySecondsIsStale() {
 `KeychainStore` 的每个 query 增加：
 
 ```swift
-kSecAttrAccessGroup as String: SharedMobileSession.keychainAccessGroup
+kSecAttrAccessGroup as String: SharedMobileSession.sharedAccessGroup()
 ```
 
 `CredentialManager.install` 在保存 refresh token 之后调用 `SharedMobileSession.saveAccessToken(response.accessToken, expiresAt: Date().addingTimeInterval(TimeInterval(response.expiresIn)))`。
@@ -387,7 +387,7 @@ try await SharedMobileSession.withRefreshLock {
 }
 ```
 
-`migrateLegacyKeychainIfNeeded`：对每个现有 account，若共享组读不到、旧的无 access group 查询读得到，就写入共享组。App 启动 `AppSession` 初始化时调用一次。
+`migrateLegacyKeychainIfNeeded`：对每个现有 account，若共享组读不到、旧组 `TEAMID.online.timia.ios` 读得到，就写入共享组，并删除旧组里的副本。App 启动 `AppSession` 初始化时调用一次。退出登录时同时删除共享组和旧组里的 refresh token、session id、pending request id 和 access token。
 
 entitlements：
 
@@ -444,7 +444,7 @@ git commit -m "feat(ios): share mobile session with the widget extension"
 
 1. `load()` 得到旧快照。
 2. `apiBaseURL()` 为空或 `accessTokenIfFresh()` 为空且刷新失败：返回旧快照；没有旧快照则返回 `signedIn: false` 的空快照。
-3. token 将在 30 秒内过期时，在 `withRefreshLock` 内走与 App 相同的 refresh。刷新实现放在 `SharedMobileSession`，请求路径与 `CredentialManager.performRefresh` 相同：`POST /auth/mobile/token/refresh/challenge`，然后 `POST /auth/mobile/token/refresh`。签名消息与现有代码一致：
+3. token 将在 30 秒内过期时，在 `withRefreshLock` 内走与 App 相同的 refresh。刷新前写入 pending request id，失败重试时复用同一个 id。刷新成功后把轮换后的 refresh token、session id、access token 和过期时间写回共享钥匙串，再删除 pending request id。刷新实现放在 `SharedMobileSession`，请求路径与 `CredentialManager.performRefresh` 相同：`POST /auth/mobile/token/refresh/challenge`，然后 `POST /auth/mobile/token/refresh`。签名消息与现有代码一致：
 
 ```swift
 [
@@ -460,7 +460,7 @@ git commit -m "feat(ios): share mobile session with the widget extension"
 
 4. 并行请求：
    - `GET /views/schedule/calendar?scope=me&view=month&anchor=今天&timezone=当前时区`
-   - `GET /views/schedule/swimlane?scope=me&anchor=今天&timezone=...&involvement=快照或默认 any&completed_limit=50`（不传 `active_limit`）
+   - `GET /views/schedule/swimlane?scope=me&anchor=今天&timezone=...&involvement=快照或默认 any&completed_limit=20`（不传 `active_limit`）。若 `has_more.done` 且当天尚未凑满 50 条，继续用 `status=done&limit=20&offset=` 分页。
    - `GET /views/schedule/future?scope=me&timezone=...&involvement=...&limit=3&offset=0`
    - `GET /views/schedule/overdue?scope=me&timezone=...&involvement=...&limit=3&offset=0`
 5. 用 Task 1 的函数生成 `today`、`future`、`overdue`。月任务按 `ScheduleHomeView.taskMap` 的同样规则从 `weeks` 收成 `monthTasksByDay`：某天的任务是该周 `segments` 里覆盖该列的 `item`，按 `lane` 排序。
@@ -493,7 +493,7 @@ git commit -m "feat(ios): refresh home widget snapshot from schedule views"
 - Modify: `codes/mobile/ios/TimiaWidget/TimiaLiveActivityWidget.swift`
 
 **Interfaces:**
-- Consumes: `HomeWidgetAPI.refreshSnapshot()`、`homeWidgetMonthCells`
+- Consumes: `HomeWidgetAPI.refreshSnapshot()`、`homeWidgetMonthCells`、`HomeWidgetSnapshot.monthScheduleTasks()`
 - Produces: Widget kind `TimiaCalendarWidget`
 
 - [ ] **Step 1: 实现 TimelineProvider**
@@ -529,7 +529,7 @@ struct HomeWidgetProvider: TimelineProvider {
 
 `StaticConfiguration(kind: "TimiaCalendarWidget", provider: HomeWidgetProvider())`。`supportedFamilies([.systemMedium, .systemLarge])`。
 
-大号 `chipLimit: 1`，中号 `chipLimit: 0`。中号在 `tasksByDay[key]` 非空时，于日期下画 4pt 圆点，颜色 `TimiaTheme.primary`。
+大号 `chipLimit: 1`，中号 `chipLimit: 0`。渲染前用 `snapshot.monthScheduleTasks()` 把 `monthTasksByDay` 转成 `homeWidgetMonthCells` 需要的 `[String: [ScheduleTask]]`。中号在 `tasksByDay[key]` 非空时，于日期下画 4pt 圆点，颜色 `TimiaTheme.primary`。
 
 每天用 `Link(destination:)`，URL 为 `timia://schedule/calendar?date=\(dayKey)`。未登录时整卡 `widgetURL(URL(string: "timia://schedule/calendar")!)`，文案「打开 Timia」。
 
@@ -698,18 +698,18 @@ func testParsesCalendarAndTodoLinks() {
 
 `ScheduleHomeView` 在出现时以及 `pendingHomeWidgetLink` 变化时：calendar 则 `contentMode = .calendar`、`range = .month` 或日视图并 `selectDate`；todo 则 `contentMode = .todo`。有 `itemID` 时打开对应任务编辑页（沿用现有 `selectedTask`）。处理完后把 pending 清空。
 
-`loadTodo` 成功且仍是当前日期与筛选时，调用一个 `publishHomeWidgetSnapshot()`：用当前 `todoColumns`、`futureTasks`、`overdueTasks`、当月 `calendarCache`、`user.weekStartsOn`、`todoPeopleFilter.involvementQueryValue` 写成快照，然后：
+`loadTodo` 成功且仍是当前日期与筛选时，只把 `futureTasks`、`overdueTasks`、`user.weekStartsOn`、`todoPeopleFilter.involvementQueryValue` 写进快照。当天列表不使用 `todoColumns`，因为那是 `selectedDate` 的分页结果。随后重载小组件，由小组件按今天重新拉取当天列表：
 
 ```swift
 WidgetCenter.shared.reloadTimelines(ofKind: "TimiaCalendarWidget")
 WidgetCenter.shared.reloadTimelines(ofKind: "TimiaTodoWidget")
 ```
 
-月历 `loadCalendar` 成功时同样发布。`updateTodoTaskStatus` 成功后也发布。
+月历加载成功时，只在当月 `cachedMonthWeeks` 已有数据时写入月格子。`updateTodoTaskStatus` 成功后先改快照里的对应任务，再重载小组件。
 
 `AppSession` 初始化时：`SharedMobileSession.migrateLegacyKeychainIfNeeded()`，`HomeWidgetSnapshotStore.saveAPIBaseURL(baseURL)`。
 
-`signOut` 与 `invalidateSession`：`HomeWidgetSnapshotStore.clear()`，并 reload 两个 kind。共享钥匙串里的 access token 一并删除。
+`signOut` 与 `invalidateSession`：`HomeWidgetSnapshotStore.clear()`，并 reload 两个 kind。共享组和旧组里的 access token、refresh token、session id 一并删除。
 
 - [ ] **Step 4: 测试与 build 通过后提交**
 

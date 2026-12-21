@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import WidgetKit
 
 struct SchedulePriorityStyle {
     let background: Color
@@ -346,6 +347,10 @@ struct ScheduleHomeView: View {
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { refreshBottomSafeInset() }
         .task { await loadVisibleContent() }
+        .onAppear { applyPendingHomeWidgetLink() }
+        .onChange(of: session.pendingHomeWidgetLink) { _, _ in
+            applyPendingHomeWidgetLink()
+        }
         .task { await refreshNotificationUnread() }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
@@ -1064,6 +1069,118 @@ struct ScheduleHomeView: View {
         }
     }
 
+    private func applyPendingHomeWidgetLink() {
+        guard let link = session.pendingHomeWidgetLink else { return }
+        session.pendingHomeWidgetLink = nil
+        switch link {
+        case .calendar(let dayKey):
+            contentMode = .calendar
+            if let dayKey, let date = ScheduleFormat.date(dayKey) {
+                selectedDate = date
+                range = .day
+            } else {
+                range = .month
+            }
+            Task { await loadCalendar() }
+        case .todo(let itemID):
+            contentMode = .todo
+            Task {
+                await loadTodo(force: true)
+                if let itemID {
+                    let pool = (todoColumns.values.flatMap { $0 }) + futureTasks + overdueTasks + undatedTasks
+                    selectedTask = pool.first { $0.id == itemID }
+                }
+            }
+        }
+    }
+
+    private func publishHomeWidgetTodos() {
+        // The in-app swimlane is keyed by `selectedDate` and pages 5 rows at a time.
+        // Today's full list is filled by the widget refresh, which always queries today.
+        var snapshot = HomeWidgetSnapshotStore.load() ?? HomeWidgetSnapshotBuilder.make(
+            columns: [:],
+            future: futureTasks,
+            overdue: overdueTasks,
+            weeks: [],
+            weekStartsOn: user.weekStartsOn,
+            involvement: todoPeopleFilter.involvementQueryValue
+        )
+        let built = HomeWidgetSnapshotBuilder.make(
+            columns: [:],
+            future: futureTasks,
+            overdue: overdueTasks,
+            weeks: [],
+            weekStartsOn: user.weekStartsOn,
+            involvement: todoPeopleFilter.involvementQueryValue
+        )
+        snapshot.signedIn = true
+        snapshot.updatedAt = built.updatedAt
+        snapshot.weekStartsOn = built.weekStartsOn
+        snapshot.involvement = built.involvement
+        snapshot.future = built.future
+        snapshot.overdue = built.overdue
+        snapshot.lastError = nil
+        saveAndReloadHomeWidgets(snapshot)
+    }
+
+    private func patchHomeWidgetTask(_ task: ScheduleTask) {
+        guard var snapshot = HomeWidgetSnapshotStore.load() else { return }
+        func update(_ rows: inout [HomeWidgetTodo]) {
+            guard let index = rows.firstIndex(where: { $0.id == task.id }) else { return }
+            rows[index].status = task.status
+            rows[index].completedAt = task.completedAt
+            rows[index].version = task.version
+            rows[index].title = task.title
+        }
+        update(&snapshot.today)
+        update(&snapshot.future)
+        update(&snapshot.overdue)
+        for key in snapshot.monthTasksByDay.keys {
+            guard var tasks = snapshot.monthTasksByDay[key],
+                  let index = tasks.firstIndex(where: { $0.id == task.id }) else { continue }
+            tasks[index].status = task.status
+            tasks[index].title = task.title
+            snapshot.monthTasksByDay[key] = tasks
+        }
+        snapshot.updatedAt = Date()
+        HomeWidgetSnapshotStore.save(snapshot)
+    }
+
+    private func publishHomeWidgetCalendar() {
+        let weeks = cachedMonthWeeks[ScheduleFormat.monthKey(Date())] ?? []
+        guard !weeks.isEmpty else { return }
+        var snapshot = HomeWidgetSnapshotStore.load() ?? HomeWidgetSnapshotBuilder.make(
+            columns: [:],
+            future: [],
+            overdue: [],
+            weeks: weeks,
+            weekStartsOn: user.weekStartsOn,
+            involvement: todoPeopleFilter.involvementQueryValue
+        )
+        let built = HomeWidgetSnapshotBuilder.make(
+            columns: [:],
+            future: [],
+            overdue: [],
+            weeks: weeks,
+            weekStartsOn: user.weekStartsOn,
+            involvement: todoPeopleFilter.involvementQueryValue
+        )
+        snapshot.signedIn = true
+        snapshot.updatedAt = built.updatedAt
+        snapshot.weekStartsOn = user.weekStartsOn
+        snapshot.year = built.year
+        snapshot.month = built.month
+        snapshot.monthTasksByDay = built.monthTasksByDay
+        snapshot.lastError = nil
+        saveAndReloadHomeWidgets(snapshot)
+    }
+
+    private func saveAndReloadHomeWidgets(_ snapshot: HomeWidgetSnapshot) {
+        HomeWidgetSnapshotStore.save(snapshot)
+        WidgetCenter.shared.reloadTimelines(ofKind: HomeWidgetSnapshotStore.calendarKind)
+        WidgetCenter.shared.reloadTimelines(ofKind: HomeWidgetSnapshotStore.todoKind)
+    }
+
     private func selectDate(_ date: Date) {
         guard !Calendar.current.isDate(date, inSameDayAs: selectedDate) else { return }
         withAnimation(.snappy(duration: 0.28)) {
@@ -1239,6 +1356,7 @@ struct ScheduleHomeView: View {
                 calendarData = response
             }
             await prefetchAdjacentCalendars(around: requestedDate, range: requestedRange)
+            publishHomeWidgetCalendar()
         } catch {
             showTip(error.localizedDescription)
         }
@@ -1417,6 +1535,7 @@ struct ScheduleHomeView: View {
             futureHasMore = future.hasMore
             futureTotal = future.total
             undatedTasks = undated.items
+            publishHomeWidgetTodos()
         } catch {
             showTip(error.localizedDescription)
         }
@@ -1801,6 +1920,8 @@ struct ScheduleHomeView: View {
         updated.location = response.location
         replaceTodoTask(updated)
         ScreenNotificationManager.shared.scheduleDidChange(api: session.api)
+        patchHomeWidgetTask(updated)
+        publishHomeWidgetTodos()
     }
 
     @MainActor

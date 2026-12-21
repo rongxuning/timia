@@ -7,6 +7,36 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A11CE0000000000000000064 /* HomeWidgetSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000001 /* HomeWidgetSelection.swift */; };
+		A11CE0000000000000000065 /* HomeWidgetSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000001 /* HomeWidgetSelection.swift */; };
+		A11CE0000000000000000066 /* HomeWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000002 /* HomeWidgetSnapshot.swift */; };
+		A11CE0000000000000000067 /* HomeWidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000002 /* HomeWidgetSnapshot.swift */; };
+		A11CE0000000000000000068 /* SharedMobileSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000003 /* SharedMobileSession.swift */; };
+		A11CE0000000000000000069 /* SharedMobileSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000003 /* SharedMobileSession.swift */; };
+		A11CE000000000000000006A /* HomeWidgetAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000004 /* HomeWidgetAPI.swift */; };
+		A11CE000000000000000006B /* HomeWidgetAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000004 /* HomeWidgetAPI.swift */; };
+		A11CE000000000000000006C /* HomeWidgetLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000005 /* HomeWidgetLink.swift */; };
+		A11CE000000000000000006D /* HomeWidgetLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000005 /* HomeWidgetLink.swift */; };
+		A11CE000000000000000006E /* ToggleTodoIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000006 /* ToggleTodoIntent.swift */; };
+		A11CE000000000000000006F /* ToggleTodoIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000006 /* ToggleTodoIntent.swift */; };
+		A11CE0000000000000000070 /* HomeWidgetTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000007 /* HomeWidgetTimeline.swift */; };
+		A11CE0000000000000000071 /* TimiaCalendarWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000008 /* TimiaCalendarWidget.swift */; };
+		A11CE0000000000000000072 /* TimiaTodoWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0000000000000000009 /* TimiaTodoWidget.swift */; };
+		A11CE0000000000000000073 /* HomeWidgetSelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE000000000000000000A /* HomeWidgetSelectionTests.swift */; };
+		A11CE0000000000000000074 /* HomeWidgetSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE000000000000000000B /* HomeWidgetSnapshotTests.swift */; };
+		A11CE0000000000000000075 /* HomeWidgetLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE000000000000000000C /* HomeWidgetLinkTests.swift */; };
+		A11CE0000000000000000076 /* SharedMobileSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE000000000000000000D /* SharedMobileSessionTests.swift */; };
+		A11CE0000000000000000077 /* APIModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD993CD1F7AA85BF1AF832F2 /* APIModels.swift */; };
+		A11CE0000000000000000078 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FD26119578B087A0E46AC5E /* APIClient.swift */; };
+		A11CE0000000000000000079 /* Data+Gzip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 817045A30702570209E9D7F0 /* Data+Gzip.swift */; };
+		A11CE000000000000000007A /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4A6B230FF2917C7BFCEDE3D /* KeychainStore.swift */; };
+		A11CE000000000000000007B /* TimiaTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86E0CD09843CADCDA60D838F /* TimiaTheme.swift */; };
+		A11CE000000000000000007C /* MonthDayLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6710B399D2FE342F1E1D68AC /* MonthDayLayout.swift */; };
+		A11CE000000000000000007D /* CalendarWeekTitle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 640CBEBB86E49C7B642F127C /* CalendarWeekTitle.swift */; };
+		A11CE000000000000000007E /* CalendarCompletedCardStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87CA09AE7E6F5E3470553FAD /* CalendarCompletedCardStyle.swift */; };
+		A11CE000000000000000007F /* SchedulePriorityAccent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30BEAB90530B6D5971DBFCB /* SchedulePriorityAccent.swift */; };
+		A11CE00000000000000000C8 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0E37E4198B3D9197E70666E0 /* Assets.xcassets */; };
+		A11CE00000000000000000C9 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3A74ECA9573EA85DE8159DC6 /* WidgetKit.framework */; };
 		1F19FC7D4AC14065B70023E1 /* CalendarCulture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E6019F3F8A3434F806EAC8D /* CalendarCulture.swift */; };
 		4DA5F6AA19544C1D9019F72F /* TodoDragDelete.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22980702CB16486A810789E5 /* TodoDragDelete.swift */; };
 		651A01A0C1BF413CA638B752 /* CalendarCultureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0AFAC3FB64F45768F057E70 /* CalendarCultureTests.swift */; };
@@ -191,6 +221,19 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A11CE0000000000000000001 /* HomeWidgetSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeWidgetSelection.swift; sourceTree = "<group>"; };
+		A11CE0000000000000000002 /* HomeWidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeWidgetSnapshot.swift; sourceTree = "<group>"; };
+		A11CE0000000000000000003 /* SharedMobileSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedMobileSession.swift; sourceTree = "<group>"; };
+		A11CE0000000000000000004 /* HomeWidgetAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeWidgetAPI.swift; sourceTree = "<group>"; };
+		A11CE0000000000000000005 /* HomeWidgetLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeWidgetLink.swift; sourceTree = "<group>"; };
+		A11CE0000000000000000006 /* ToggleTodoIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToggleTodoIntent.swift; sourceTree = "<group>"; };
+		A11CE0000000000000000007 /* HomeWidgetTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeWidgetTimeline.swift; sourceTree = "<group>"; };
+		A11CE0000000000000000008 /* TimiaCalendarWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimiaCalendarWidget.swift; sourceTree = "<group>"; };
+		A11CE0000000000000000009 /* TimiaTodoWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimiaTodoWidget.swift; sourceTree = "<group>"; };
+		A11CE000000000000000000A /* HomeWidgetSelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeWidgetSelectionTests.swift; sourceTree = "<group>"; };
+		A11CE000000000000000000B /* HomeWidgetSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeWidgetSnapshotTests.swift; sourceTree = "<group>"; };
+		A11CE000000000000000000C /* HomeWidgetLinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeWidgetLinkTests.swift; sourceTree = "<group>"; };
+		A11CE000000000000000000D /* SharedMobileSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedMobileSessionTests.swift; sourceTree = "<group>"; };
 		9E6019F3F8A3434F806EAC8D /* CalendarCulture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarCulture.swift; sourceTree = "<group>"; };
 		22980702CB16486A810789E5 /* TodoDragDelete.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodoDragDelete.swift; sourceTree = "<group>"; };
 		A0AFAC3FB64F45768F057E70 /* CalendarCultureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarCultureTests.swift; sourceTree = "<group>"; };
@@ -356,6 +399,7 @@
 				F1A1C004C004C004C004C002 /* Contacts.framework in Frameworks */,
 				33053505AA150018921084D0 /* ActivityKit.framework in Frameworks */,
 				719D4B61D1F151F9B4C5CB1D /* UserNotifications.framework in Frameworks */,
+				A11CE00000000000000000C9 /* WidgetKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -451,6 +495,10 @@
 			isa = PBXGroup;
 			children = (
 				4600E8F57F394CBF59D37A5A /* APIModelsTests.swift */,
+				A11CE000000000000000000D /* SharedMobileSessionTests.swift */,
+				A11CE000000000000000000C /* HomeWidgetLinkTests.swift */,
+				A11CE000000000000000000B /* HomeWidgetSnapshotTests.swift */,
+				A11CE000000000000000000A /* HomeWidgetSelectionTests.swift */,
 				A9522001B001B001B001B005 /* BackgroundWakeBudgetTests.swift */,
 				6E878601842E46C027A815D4 /* CalendarCompletedCardStyleTests.swift */,
 				A0AFAC3FB64F45768F057E70 /* CalendarCultureTests.swift */,
@@ -545,6 +593,9 @@
 			children = (
 				222DA87AAAB082DBD889E905 /* Info.plist */,
 				05341B780216C57EBBF7BD95 /* TimiaLiveActivityWidget.swift */,
+				A11CE0000000000000000009 /* TimiaTodoWidget.swift */,
+				A11CE0000000000000000008 /* TimiaCalendarWidget.swift */,
+				A11CE0000000000000000007 /* HomeWidgetTimeline.swift */,
 				B68963D3E9E9A5EB743B0E22 /* TimiaWidget.entitlements */,
 			);
 			path = TimiaWidget;
@@ -695,6 +746,7 @@
 				ACC4B62CA936C2F1F0918896 /* Health */,
 				315D3B5676A09C78C7F7DA35 /* Notifications */,
 				97CD8CA0F4E5E6F77CA6B6EC /* ScreenNotification */,
+				A11CE000000000000000012C /* HomeWidget */,
 				282DB5792DC847E6654AA3D5 /* Speech */,
 				94AC048AD3AED589EC3DC25F /* Storage */,
 			);
@@ -747,6 +799,19 @@
 			path = Account;
 			sourceTree = "<group>";
 		};
+		A11CE000000000000000012C /* HomeWidget */ = {
+			isa = PBXGroup;
+			children = (
+				A11CE0000000000000000001 /* HomeWidgetSelection.swift */,
+				A11CE0000000000000000002 /* HomeWidgetSnapshot.swift */,
+				A11CE0000000000000000003 /* SharedMobileSession.swift */,
+				A11CE0000000000000000004 /* HomeWidgetAPI.swift */,
+				A11CE0000000000000000005 /* HomeWidgetLink.swift */,
+				A11CE0000000000000000006 /* ToggleTodoIntent.swift */,
+			);
+			path = HomeWidget;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -755,6 +820,7 @@
 			buildConfigurationList = DCB96F490A06BD8795AF26AA /* Build configuration list for PBXNativeTarget "TimiaWidget" */;
 			buildPhases = (
 				8EBF5EC3115983A0040D76AC /* Sources */,
+				A11CE000000000000000012D /* Resources */,
 				DB9E600C9E30542BB52729B0 /* Frameworks */,
 			);
 			buildRules = (
@@ -883,6 +949,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A11CE000000000000000012D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A11CE00000000000000000C8 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -891,6 +965,12 @@
 			buildActionMask = 2147483647;
 			files = (
 				CC2DDEA8032D997DE66FD327 /* APIClient.swift in Sources */,
+				A11CE0000000000000000064 /* HomeWidgetSelection.swift in Sources */,
+				A11CE0000000000000000066 /* HomeWidgetSnapshot.swift in Sources */,
+				A11CE0000000000000000068 /* SharedMobileSession.swift in Sources */,
+				A11CE000000000000000006A /* HomeWidgetAPI.swift in Sources */,
+				A11CE000000000000000006C /* HomeWidgetLink.swift in Sources */,
+				A11CE000000000000000006E /* ToggleTodoIntent.swift in Sources */,
 				AAE4EB9F6BA6EB057A3F4022 /* APIModels.swift in Sources */,
 				2ADF1A107FC9758605135B0B /* APNsDeviceToken.swift in Sources */,
 				172948F3E2131FEAD88ADBBD /* AccountView.swift in Sources */,
@@ -996,6 +1076,24 @@
 			buildActionMask = 2147483647;
 			files = (
 				329D2CDFA1E24531A8B48B16 /* TimiaLiveActivityPalette.swift in Sources */,
+				A11CE0000000000000000070 /* HomeWidgetTimeline.swift in Sources */,
+				A11CE0000000000000000071 /* TimiaCalendarWidget.swift in Sources */,
+				A11CE0000000000000000072 /* TimiaTodoWidget.swift in Sources */,
+				A11CE0000000000000000065 /* HomeWidgetSelection.swift in Sources */,
+				A11CE0000000000000000067 /* HomeWidgetSnapshot.swift in Sources */,
+				A11CE0000000000000000069 /* SharedMobileSession.swift in Sources */,
+				A11CE000000000000000006B /* HomeWidgetAPI.swift in Sources */,
+				A11CE000000000000000006D /* HomeWidgetLink.swift in Sources */,
+				A11CE000000000000000006F /* ToggleTodoIntent.swift in Sources */,
+				A11CE0000000000000000077 /* APIModels.swift in Sources */,
+				A11CE0000000000000000078 /* APIClient.swift in Sources */,
+				A11CE0000000000000000079 /* Data+Gzip.swift in Sources */,
+				A11CE000000000000000007A /* KeychainStore.swift in Sources */,
+				A11CE000000000000000007B /* TimiaTheme.swift in Sources */,
+				A11CE000000000000000007C /* MonthDayLayout.swift in Sources */,
+				A11CE000000000000000007D /* CalendarWeekTitle.swift in Sources */,
+				A11CE000000000000000007E /* CalendarCompletedCardStyle.swift in Sources */,
+				A11CE000000000000000007F /* SchedulePriorityAccent.swift in Sources */,
 				77FAA4BA7DA83B93C6DD5D1B /* TimiaLiveActivityWidget.swift in Sources */,
 				0ACE6547A4695DCA4B985316 /* TimiaScreenActivityAttributes.swift in Sources */,
 			);
@@ -1014,6 +1112,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				6A57721389C73AF58E38EA0E /* APIModelsTests.swift in Sources */,
+				A11CE0000000000000000073 /* HomeWidgetSelectionTests.swift in Sources */,
+				A11CE0000000000000000074 /* HomeWidgetSnapshotTests.swift in Sources */,
+				A11CE0000000000000000075 /* HomeWidgetLinkTests.swift in Sources */,
+				A11CE0000000000000000076 /* SharedMobileSessionTests.swift in Sources */,
 				F1A1B002A002A002A002A002 /* PhoneDisplayTests.swift in Sources */,
 				F1A1B005A005A005A005A002 /* WeChatOpenSDKLoginTests.swift in Sources */,
 				F1A1B006A006A006A006A002 /* LoginMetricsTests.swift in Sources */,

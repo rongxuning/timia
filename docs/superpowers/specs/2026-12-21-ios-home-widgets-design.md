@@ -26,7 +26,7 @@
 ### 待办小组件
 
 - 人员范围跟随 App 里当前的 `schedule.todoPeopleFilter`，默认「全部」（`involvement=any`）。
-- 当天顺序：未开始、进行中、已完成。取数时不传 `active_limit`，`completed_limit=50`。快照里当天最多 50 条，超出的数量记为当天剩余。
+- 当天顺序：未开始、进行中、已完成。取数时不传 `active_limit`。`completed_limit` 上限是 20，已完成列再用 `status=done` 分页补齐。快照里当天最多 50 条，超出的数量记为当天剩余。
 - 未来：`GET /views/schedule/future?limit=3`，只保留服务端返回的前 3 条。
 - 逾期：`GET /views/schedule/overdue?limit=3`，只保留前 3 条。
 - 大号先排未来 3 条和逾期 3 条，剩余高度给当天。放不下的当天任务显示「还有 N 项」。
@@ -43,7 +43,7 @@
 
 ### 刷新
 
-- App 在待办加载成功、月历加载成功、任务状态变更成功后写入快照，并调用 `WidgetCenter.shared.reloadTimelines(ofKind:)`。
+- App 在待办加载成功后只更新未来和逾期，并重载小组件。当天列表由小组件按今天重新拉取，不使用当前选中日的分页结果。月历加载成功后写入当月快照。任务状态变更先改快照里的对应行，再重载小组件。
 - 退出登录或会话失效时清空快照并重载小组件。
 - 小组件时间线先画快照。共享钥匙串里的 access token 仍有效时，再请求接口并覆盖快照。
 - 下一次时间线重载取「30 分钟后」和「下一个本地零点」里更早的那个。按钮交互引起的重载由系统保证，不占每日预算。
@@ -81,7 +81,7 @@
 
 - access token 有效期 15 分钟，现在只存在 `CredentialManager` 内存里。小组件要读到它，必须在共享钥匙串里保存 access token 和过期时间。
 - refresh 会轮换 refresh token。另一个 `request_id` 重放旧 token 会把会话标成 `refresh_replay` 并作废。App 与小组件的刷新必须共用 App Group 文件锁；拿到锁后重新读钥匙串，token 仍有效就不再刷新。
-- 现有钥匙串项没有 access group。App 下次启动时把 refresh token、session id、installation id、设备私钥、pending refresh request id 拷进共享组。
+- 现有钥匙串项在 App 自己的 access group 里。App 下次启动时把 refresh token、session id、installation id、设备私钥、pending refresh request id 拷进带 team prefix 的共享组，并删除旧组副本。退出登录时两组都删除登录凭据。
 - 设备私钥保持 `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`。
 
 ## 深链
