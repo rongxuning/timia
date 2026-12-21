@@ -38,6 +38,7 @@ IOS_PROFILE_ENTITLEMENTS = (
     "com.apple.developer.healthkit",
     "com.apple.developer.healthkit.background-delivery",
 )
+APP_GROUP = "group.online.timia.ios"
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PBXPROJ = REPO_ROOT / "codes/mobile/ios/Timia.xcodeproj/project.pbxproj"
@@ -543,6 +544,23 @@ def assert_profile_entitlements(profile: dict, keys: tuple[str, ...]) -> None:
         raise AscError(
             f"Provisioning profile {profile.get('Name', '')!r} is missing {', '.join(missing)}. "
             "Enable those capabilities on the App ID and regenerate the App Store profile."
+        )
+
+
+def assert_shared_container_entitlements(profile: dict) -> None:
+    """App and widget profiles must carry the App Group and Keychain Sharing used by home widgets."""
+    entitlements = profile.get("Entitlements") or {}
+    groups = entitlements.get("com.apple.security.application-groups") or []
+    if APP_GROUP not in groups:
+        raise AscError(
+            f"Provisioning profile {profile.get('Name', '')!r} is missing App Group {APP_GROUP}. "
+            "Enable App Groups on the App ID and regenerate the App Store profile."
+        )
+    keychain_groups = entitlements.get("keychain-access-groups") or []
+    if not keychain_groups:
+        raise AscError(
+            f"Provisioning profile {profile.get('Name', '')!r} is missing keychain-access-groups. "
+            "Enable Keychain Sharing on the App ID and regenerate the App Store profile."
         )
 
 
@@ -1142,12 +1160,15 @@ def cmd_self_test(_args: argparse.Namespace) -> None:
             "application-identifier": "QTV9DUCAY7.online.timia.ios",
             "com.apple.developer.healthkit": True,
             "com.apple.developer.healthkit.background-delivery": True,
+            "com.apple.security.application-groups": ["group.online.timia.ios"],
+            "keychain-access-groups": ["QTV9DUCAY7.*"],
         },
         "ExpirationDate": __import__("datetime").datetime(2099, 1, 1),
     }
     info = assert_app_store_profile(profile, IOS_BUNDLE_ID, "QTV9DUCAY7")
     assert info["bundle_id"] == IOS_BUNDLE_ID
     assert_profile_entitlements(profile, IOS_PROFILE_ENTITLEMENTS)
+    assert_shared_container_entitlements(profile)
     bare = {
         **profile,
         "Entitlements": {"application-identifier": "QTV9DUCAY7.online.timia.ios"},
@@ -1158,6 +1179,12 @@ def cmd_self_test(_args: argparse.Namespace) -> None:
         pass
     else:
         raise SystemExit("profile without HealthKit should be rejected")
+    try:
+        assert_shared_container_entitlements(bare)
+    except AscError:
+        pass
+    else:
+        raise SystemExit("profile without App Group and Keychain Sharing should be rejected")
     dev_profile = {
         **profile,
         "Entitlements": dict(profile["Entitlements"], **{"get-task-allow": True}),
@@ -1372,7 +1399,9 @@ def cmd_install_profiles(args: argparse.Namespace) -> None:
     widget = decode_mobileprovision(Path(args.widget))
     ios_info = assert_app_store_profile(ios, IOS_BUNDLE_ID, team_id)
     assert_profile_entitlements(ios, IOS_PROFILE_ENTITLEMENTS)
+    assert_shared_container_entitlements(ios)
     widget_info = assert_app_store_profile(widget, WIDGET_BUNDLE_ID, team_id)
+    assert_shared_container_entitlements(widget)
     install_profile(ios, Path(args.ios))
     install_profile(widget, Path(args.widget))
     identity = Path(args.identity_file).read_text().strip()

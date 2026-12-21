@@ -79,9 +79,11 @@ targets:
       - path: Timia/Core/API/APIClient.swift
       - path: Timia/Core/API/Data+Gzip.swift
       - path: Timia/Core/Auth/KeychainStore.swift
+      - path: Timia/Features/Authentication/PhoneDisplay.swift
       - path: Timia/Core/DesignSystem/TimiaTheme.swift
       - path: Timia/Features/Schedule/MonthDayLayout.swift
       - path: Timia/Features/Schedule/CalendarWeekTitle.swift
+      - path: Timia/Features/Schedule/TimelineInteractionState.swift
       - path: Timia/Features/Schedule/CalendarCompletedCardStyle.swift
       - path: Timia/Features/Schedule/SchedulePriorityAccent.swift
       - path: Timia/Resources/Assets.xcassets
