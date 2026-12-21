@@ -12,7 +12,8 @@ description: Use when the user sends a broker holdings screenshot or asks to imp
 1. `GetDynamicTools`。Cursor 名通常是 `timia-mcp`。
 2. 需要：`import_stock_positions`、`get_stock_day_snapshot`；有港股且用户给了汇率时再用 `upsert_asset_fx_rate`。
 3. 没有列账户、完整持仓、series。`get_stock_day_snapshot` 要 `account_id`，且只返回最新 mark 落在该日的行。
-4. 命名空间缺失、discovery 失败、缺 tool、`unauthorized` / `readonly_mode` / `insufficient_scope`：**停止并说明**。不要改走网页、REST、curl 或自建通道。
+4. 导入返回的是写入后的**当前**持仓；MCP 会把本次 `recorded_at` 填进返回。已有更晚 mark 时，当前值不是这次补记的值。
+5. 命名空间缺失、discovery 失败、缺 tool、`unauthorized` / `readonly_mode` / `insufficient_scope`：**停止并说明**。不要改走网页、REST、curl 或自建通道。
 
 ## 1. 读截图
 
@@ -35,20 +36,23 @@ description: Use when the user sends a broker holdings screenshot or asks to imp
 
 `import_stock_positions` 省略 `account_id`：唯一账户立刻写入；没有账户则创建 `普通交易` 并写入；多个账户返回 `account_id_required` 和 `accounts`，不写。空 `positions` 会先报 `positions_required`。不要为了发现账户先做空调用。不要逐日扫到 `1970-01-01`。
 
+写入名单：
+
+- `shares≥1`：写入
+- `shares=0`：仅当已读到该代码且账上 `shares>0` 才写清仓；否则跳过并回报。不要新建，不要让整次导入失败
+
 **已有 `account_id`**
 
 1. `get_stock_day_snapshot(account_id, 截图日)`。这不是完整持仓。
-2. 用读到的行按第 3 节分类；读不到的截图行仍写入。
-3. `import_stock_positions`，带 `account_id`，`recorded_at`=截图日。
+2. 用读到的行按第 3 节分类。
+3. 按上面的写入名单调用 `import_stock_positions`，带 `account_id`，`recorded_at`=截图日。没读到的 `shares≥1` 行仍写入。
 
 **没有 `account_id`**
 
 1. 写入前读不到旧持仓。不要空调用。
-2. 把截图里 `shares≥1` 的行交给 `import_stock_positions`（省略 `account_id`，`recorded_at`=截图日）。
+2. 把截图里 `shares≥1` 的行交给 `import_stock_positions`（省略 `account_id`，`recorded_at`=截图日）。`shares=0` 先跳过。
 3. 若返回 `account_id_required`：停止，列出 `accounts`，让用户选。
 4. 若写入成功：记下返回的 `account_id`。回报写明未能事先对比。
-
-截图 `shares=0`：只有已读到该代码且账上 `shares>0` 才写清仓；否则跳过并在回报说明。新建仓要求 `shares≥1`。
 
 ## 3. 分类
 
@@ -66,11 +70,12 @@ description: Use when the user sends a broker holdings screenshot or asks to imp
 
 ## 4. 核对
 
-1. 用导入返回的 `positions` 对截图：代码、股数、成本、现价。
-2. 再 `get_stock_day_snapshot(account_id, 截图日)`，核对该日能读到的行。
-3. 缺失或不一致的行重写后再核。
-4. 有港股且用户给了汇率 → `upsert_asset_fx_rate`；没给就跳过。
+1. 导入返回里应有本次写入的代码。返回的股数/成本/现价是当前值，不是补记日的值。
+2. 再 `get_stock_day_snapshot(account_id, 截图日)`。只核对该日快照里出现的行。
+3. 快照没有某行：可能是已有更晚 mark。不要用当前持仓重写，也不要再补记。回报说明这些行无法从当天快照看全。
+4. 仅当快照行的 `recorded_at` 落在截图日，且股数/成本/现价与本次写入不一致时，才重写该行。
+5. 有港股且用户给了汇率 → `upsert_asset_fx_rate`；没给就跳过。
 
 示意（名单每次以截图为准）：深市加仓且成本下降；同名港股另计；沪市仅成本微调且可为负；新 ETF；旧 ETF 持仓变 0。
 
-回报：写入账户、各类变化、核对结果、未能事先对比的部分。
+回报：写入账户、各类变化、核对结果、跳过的 `shares=0`、未能事先对比或无法从当天快照看全的行。
