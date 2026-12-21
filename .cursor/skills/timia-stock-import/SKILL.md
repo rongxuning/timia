@@ -38,21 +38,22 @@ description: Use when the user sends a broker holdings screenshot or asks to imp
 
 写入名单：
 
-- `shares≥1`：写入
-- `shares=0`：仅当已读到该代码且账上 `shares>0` 才写清仓；否则跳过并回报。不要新建，不要让整次导入失败
+- 截图 `shares≥1`：写入
+- 截图 `shares=0`，或已读旧行 `shares>0` 但截图没有该代码：仅当已确认仍持有才写 `shares=0` 清仓。快照无名称时用代码；`market` 用 `currency`（`CNY`→`a_share`，`HKD`→`hk_share`）；价格用快照 minor÷1000
+- 未确认仍持有的清仓：跳过并回报。不要新建，不要让整次导入失败
 
 **已有 `account_id`**
 
 1. `get_stock_day_snapshot(account_id, 截图日)`。这不是完整持仓。
 2. 用读到的行按第 3 节分类。
-3. 按上面的写入名单调用 `import_stock_positions`，带 `account_id`，`recorded_at`=截图日。没读到的 `shares≥1` 行仍写入。
+3. 按上面的写入名单调用 `import_stock_positions`，带 `account_id`，`recorded_at`=截图日。没读到的截图 `shares≥1` 行仍写入。已读到但截图消失的持仓要写入清仓。
 
 **没有 `account_id`**
 
 1. 写入前读不到旧持仓。不要空调用。
 2. 把截图里 `shares≥1` 的行交给 `import_stock_positions`（省略 `account_id`，`recorded_at`=截图日）。`shares=0` 先跳过。
 3. 若返回 `account_id_required`：停止，列出 `accounts`，让用户选。
-4. 若写入成功：记下返回的 `account_id`。回报写明未能事先对比。
+4. 若写入成功：记下返回的 `account_id`。回报写明未能事先对比，也无法判断哪些股票消失了。
 
 ## 3. 分类
 
@@ -66,7 +67,7 @@ description: Use when the user sends a broker holdings screenshot or asks to imp
 | 成本变化 | 成本不同（可与股数同时变） | 新成本 |
 | 仅价格变化 | 股数、成本不变，现价变 | 新现价 |
 
-未读到的旧仓无法判断是否消失；回报说明这部分没能事先对比，不要假装已清仓。
+未读到的旧仓无法判断是否消失；回报说明无法判断哪些股票消失了，不要假装已清仓。
 
 ## 4. 核对
 
@@ -78,4 +79,4 @@ description: Use when the user sends a broker holdings screenshot or asks to imp
 
 示意（名单每次以截图为准）：深市加仓且成本下降；同名港股另计；沪市仅成本微调且可为负；新 ETF；旧 ETF 持仓变 0。
 
-回报：写入账户、各类变化、核对结果、跳过的 `shares=0`、未能事先对比或无法从当天快照看全的行。
+回报：写入账户、各类变化、核对结果、跳过的清仓、无法判断消失的股票、无法从当天快照看全的行。
