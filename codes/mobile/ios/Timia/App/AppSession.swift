@@ -1,4 +1,5 @@
 import Foundation
+import WidgetKit
 
 @MainActor
 final class AppSession: ObservableObject {
@@ -10,6 +11,7 @@ final class AppSession: ObservableObject {
     }
 
     @Published private(set) var state: State = .loading
+    @Published var pendingHomeWidgetLink: HomeWidgetLink?
     private let credentials: CredentialManager
     private let baseURL: URL
     private let fileBaseURL: URL
@@ -48,6 +50,8 @@ final class AppSession: ObservableObject {
             apiBaseURL: baseURL
         )
         let keychain = KeychainStore()
+        SharedMobileSession.migrateLegacyKeychainIfNeeded()
+        HomeWidgetSnapshotStore.saveAPIBaseURL(baseURL)
         if ProcessInfo.processInfo.arguments.contains("-ui-testing") {
             keychain.deleteAuthentication()
         }
@@ -194,6 +198,9 @@ final class AppSession: ObservableObject {
         let pushToken = PushTokenStore.shared.latestToken
         let notifications = notificationApi
         state = .signedOut
+        HomeWidgetSnapshotStore.clear()
+        WidgetCenter.shared.reloadTimelines(ofKind: HomeWidgetSnapshotStore.calendarKind)
+        WidgetCenter.shared.reloadTimelines(ofKind: HomeWidgetSnapshotStore.todoKind)
         Task { @MainActor in
             if let pushToken {
                 try? await NotificationAPI(client: notifications).unregisterDeviceToken(pushToken)
@@ -212,6 +219,9 @@ final class AppSession: ObservableObject {
     private func invalidateSession() async {
         await ScreenNotificationManager.shared.stopAndEnd()
         await credentials.clearSession()
+        HomeWidgetSnapshotStore.clear()
+        WidgetCenter.shared.reloadTimelines(ofKind: HomeWidgetSnapshotStore.calendarKind)
+        WidgetCenter.shared.reloadTimelines(ofKind: HomeWidgetSnapshotStore.todoKind)
         state = .signedOut
     }
 }

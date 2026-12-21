@@ -48,7 +48,7 @@ The project declares `xcodeVersion` 26.0 (Swift 6). The deployment target is iOS
 | `BUILD_PROVISION_PROFILE_WIDGET_BASE64` | `online.timia.ios.widget` 的 **App Store** 描述文件。Widget 的 bundle id 不同，必须单独一份 |
 | `APPLE_TEAM_ID` | `QTV9DUCAY7` |
 
-API 密钥、证书和两份描述文件要属于同一个团队。App Store Connect 应用 id 是 `6796896382`（bundle id `online.timia.ios`）。iPhone 的 App ID 要打开 HealthKit 和 HealthKit background delivery，和 `Timia/Resources/Timia.entitlements` 一致。Widget 的 entitlements 是空的，描述文件不要用 wildcard，也不要带设备列表（那是开发或企业描述文件）。
+API 密钥、证书和两份描述文件要属于同一个团队。App Store Connect 应用 id 是 `6796896382`（bundle id `online.timia.ios`）。iPhone 的 App ID 要打开 HealthKit 和 HealthKit background delivery，和 `Timia/Resources/Timia.entitlements` 一致。`online.timia.ios` 与 `online.timia.ios.widget` 都要打开 App Group `group.online.timia.ios` 和 Keychain Sharing。描述文件不要用 wildcard，也不要带设备列表（那是开发或企业描述文件）。加上这两项 capability 后要重新生成两份 App Store 描述文件，并替换 `BUILD_PROVISION_PROFILE_BASE64` 与 `BUILD_PROVISION_PROFILE_WIDGET_BASE64`。新描述文件就位前，不要把需要这两项 capability 的改动推上会触发 TestFlight 的 `main`。
 
 在 Mac 上生成 base64（换行会被去掉，带换行也可以）：
 

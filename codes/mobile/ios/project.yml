@@ -59,6 +59,8 @@ targets:
       - sdk: BackgroundTasks.framework
       - sdk: ActivityKit.framework
       - sdk: UserNotifications.framework
+      - sdk: WidgetKit.framework
+      - sdk: AppIntents.framework
       - target: TimiaWidget
         embed: true
     scheme:
@@ -72,6 +74,18 @@ targets:
       - path: TimiaWidget
       - path: Timia/Core/ScreenNotification/TimiaScreenActivityAttributes.swift
       - path: Timia/Core/ScreenNotification/TimiaLiveActivityPalette.swift
+      - path: Timia/Core/HomeWidget
+      - path: Timia/Core/API/APIModels.swift
+      - path: Timia/Core/API/APIClient.swift
+      - path: Timia/Core/API/Data+Gzip.swift
+      - path: Timia/Core/Auth/KeychainStore.swift
+      - path: Timia/Core/DesignSystem/TimiaTheme.swift
+      - path: Timia/Features/Schedule/MonthDayLayout.swift
+      - path: Timia/Features/Schedule/CalendarWeekTitle.swift
+      - path: Timia/Features/Schedule/CalendarCompletedCardStyle.swift
+      - path: Timia/Features/Schedule/SchedulePriorityAccent.swift
+      - path: Timia/Resources/Assets.xcassets
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: online.timia.ios.widget
@@ -87,6 +101,7 @@ targets:
       - sdk: SwiftUI.framework
       - sdk: WidgetKit.framework
       - sdk: ActivityKit.framework
+      - sdk: AppIntents.framework
   TimiaTests:
     type: bundle.unit-test
     platform: iOS

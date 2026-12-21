@@ -8,5 +8,14 @@
 	<true/>
 	<key>aps-environment</key>
 	<string>production</string>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.online.timia.ios</string>
+	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)online.timia.ios.shared</string>
+		<string>$(AppIdentifierPrefix)online.timia.ios</string>
+	</array>
 </dict>
 </plist>

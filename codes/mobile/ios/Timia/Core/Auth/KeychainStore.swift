@@ -24,13 +24,22 @@ final class KeychainStore: @unchecked Sendable {
     }
 
     func readDataResult(_ account: String) -> (data: Data?, status: OSStatus) {
-        let query: [String: Any] = [
+        if let group = SharedMobileSession.sharedAccessGroup() {
+            let shared = readDataResult(account, accessGroup: group)
+            if shared.status == errSecSuccess { return shared }
+        }
+        return readDataResult(account, accessGroup: nil)
+    }
+
+    private func readDataResult(_ account: String, accessGroup: String?) -> (data: Data?, status: OSStatus) {
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
+        if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         guard status == errSecSuccess else { return (nil, status) }
@@ -50,39 +59,53 @@ final class KeychainStore: @unchecked Sendable {
         account: String,
         accessibility: CFString
     ) throws {
-        let query: [String: Any] = [
+        if let group = SharedMobileSession.sharedAccessGroup(),
+           saveData(data, account: account, accessibility: accessibility, accessGroup: group) {
+            return
+        }
+        guard saveData(data, account: account, accessibility: accessibility, accessGroup: nil) else {
+            throw APIError.transport("无法安全保存登录信息")
+        }
+    }
+
+    @discardableResult
+    private func saveData(
+        _ data: Data,
+        account: String,
+        accessibility: CFString,
+        accessGroup: String?
+    ) -> Bool {
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account
         ]
+        if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
         let updates: [String: Any] = [
             kSecValueData as String: data,
             kSecAttrAccessible as String: accessibility
         ]
         let updateStatus = SecItemUpdate(query as CFDictionary, updates as CFDictionary)
-        if updateStatus == errSecSuccess { return }
-        guard updateStatus == errSecItemNotFound else {
-            throw APIError.transport("无法安全更新登录信息")
-        }
-        let attributes: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: accessibility
-        ]
-        let status = SecItemAdd(attributes as CFDictionary, nil)
-        guard status == errSecSuccess else {
-            throw APIError.transport("无法安全保存登录信息")
-        }
+        if updateStatus == errSecSuccess { return true }
+        guard updateStatus == errSecItemNotFound else { return false }
+        var attributes = query
+        attributes[kSecValueData as String] = data
+        attributes[kSecAttrAccessible as String] = accessibility
+        return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess
     }
 
     func delete(_ account: String) {
-        let query: [String: Any] = [
+        delete(account, accessGroup: SharedMobileSession.sharedAccessGroup())
+        delete(account, accessGroup: nil)
+    }
+
+    private func delete(_ account: String, accessGroup: String?) {
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account
         ]
+        if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
         SecItemDelete(query as CFDictionary)
     }
 
@@ -91,6 +114,7 @@ final class KeychainStore: @unchecked Sendable {
         delete(Account.refreshToken)
         delete(Account.sessionID)
         delete(Account.pendingRefreshRequestID)
+        SharedMobileSession.clearAccessToken()
     }
 }
 
@@ -411,7 +435,27 @@ actor CredentialManager {
     }
 
     func refresh(force: Bool = false) async throws -> MobileTokenResponse {
+        try await SharedMobileSession.withRefreshLock {
+            try await self.refreshLocked(force: force)
+        }
+    }
+
+    private func refreshLocked(force: Bool) async throws -> MobileTokenResponse {
         try requireReady()
+        refreshToken = keychain.readString(KeychainStore.Account.refreshToken)
+        sessionID = keychain.readString(KeychainStore.Account.sessionID)
+        pendingRefreshRequestID = keychain.readString(KeychainStore.Account.pendingRefreshRequestID)
+        if !force, let shared = SharedMobileSession.accessTokenIfFresh(),
+           let refreshToken, let sessionID {
+            accessToken = shared
+            accessTokenExpiresAt = Date().addingTimeInterval(60)
+            return MobileTokenResponse(
+                accessToken: shared,
+                expiresIn: 60,
+                refreshToken: refreshToken,
+                sessionId: sessionID
+            )
+        }
         if !force,
            let accessToken,
            let accessTokenExpiresAt,
@@ -566,6 +610,7 @@ actor CredentialManager {
         keychain.delete(KeychainStore.Account.legacyAccessToken)
         accessToken = response.accessToken
         accessTokenExpiresAt = Date().addingTimeInterval(TimeInterval(response.expiresIn))
+        SharedMobileSession.saveAccessToken(response.accessToken, expiresAt: accessTokenExpiresAt ?? Date())
         refreshToken = response.refreshToken
         sessionID = response.sessionId
         legacyAccessToken = nil

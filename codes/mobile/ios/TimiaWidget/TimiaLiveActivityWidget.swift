@@ -6,6 +6,8 @@ import WidgetKit
 struct TimiaWidgetBundle: WidgetBundle {
     var body: some Widget {
         TimiaLiveActivityWidget()
+        TimiaCalendarWidget()
+        TimiaTodoWidget()
     }
 }
 
