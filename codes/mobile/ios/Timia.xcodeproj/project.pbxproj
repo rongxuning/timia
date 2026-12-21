@@ -35,6 +35,8 @@
 		A11CE000000000000000007D /* CalendarWeekTitle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 640CBEBB86E49C7B642F127C /* CalendarWeekTitle.swift */; };
 		A11CE000000000000000007E /* CalendarCompletedCardStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87CA09AE7E6F5E3470553FAD /* CalendarCompletedCardStyle.swift */; };
 		A11CE000000000000000007F /* SchedulePriorityAccent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30BEAB90530B6D5971DBFCB /* SchedulePriorityAccent.swift */; };
+		A11CE0000000000000000080 /* PhoneDisplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A1B001A001A001A001A001 /* PhoneDisplay.swift */; };
+		A11CE0000000000000000081 /* TimelineInteractionState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 922589B2FC33AEC4EEFAB7EF /* TimelineInteractionState.swift */; };
 		A11CE00000000000000000C8 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0E37E4198B3D9197E70666E0 /* Assets.xcassets */; };
 		A11CE00000000000000000C9 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3A74ECA9573EA85DE8159DC6 /* WidgetKit.framework */; };
 		1F19FC7D4AC14065B70023E1 /* CalendarCulture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E6019F3F8A3434F806EAC8D /* CalendarCulture.swift */; };
@@ -1089,9 +1091,11 @@
 				A11CE0000000000000000078 /* APIClient.swift in Sources */,
 				A11CE0000000000000000079 /* Data+Gzip.swift in Sources */,
 				A11CE000000000000000007A /* KeychainStore.swift in Sources */,
+				A11CE0000000000000000080 /* PhoneDisplay.swift in Sources */,
 				A11CE000000000000000007B /* TimiaTheme.swift in Sources */,
 				A11CE000000000000000007C /* MonthDayLayout.swift in Sources */,
 				A11CE000000000000000007D /* CalendarWeekTitle.swift in Sources */,
+				A11CE0000000000000000081 /* TimelineInteractionState.swift in Sources */,
 				A11CE000000000000000007E /* CalendarCompletedCardStyle.swift in Sources */,
 				A11CE000000000000000007F /* SchedulePriorityAccent.swift in Sources */,
 				77FAA4BA7DA83B93C6DD5D1B /* TimiaLiveActivityWidget.swift in Sources */,
