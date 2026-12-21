@@ -19,11 +19,12 @@ description: Use when the user sends a broker holdings screenshot or asks to imp
 
 每行记下：日期、市场、名称、持仓、可用、现价、成本、市值、盈亏。
 
-- [ ] 日期能定到 `YYYY-MM-DD`（默认 `Asia/Shanghai`）
+- [ ] 日期能定到 `YYYY-MM-DD`（默认 `Asia/Shanghai`）；有时刻也记下
 - [ ] `持仓 × 现价 ≈ 市值`；`(现价 − 成本) × 持仓 ≈ 盈亏`（允许四舍五入）
 - [ ] `可用 ≤ 持仓`；写入用 **持仓**
 - [ ] 成本可为负；现价 ≥ 0
 - [ ] 对不上就停，先问
+- [ ] 是否完整持仓页：裁切、缺页、只截一部分 → 不完整
 
 名称 / 市场：
 
@@ -36,17 +37,19 @@ description: Use when the user sends a broker holdings screenshot or asks to imp
 
 `import_stock_positions` 省略 `account_id`：唯一账户立刻写入；没有账户则创建 `普通交易` 并写入；多个账户返回 `account_id_required` 和 `accounts`，不写。空 `positions` 会先报 `positions_required`。不要为了发现账户先做空调用。不要逐日扫到 `1970-01-01`。
 
-写入名单：
+写入名单。每行都要有 `cost_price` 和 `market_price`，用小数价格字符串，不要把 minor 原样传入：
 
 - 截图 `shares≥1`：写入
-- 截图 `shares=0`，或已读旧行 `shares>0` 但截图没有该代码：仅当已确认仍持有才写 `shares=0` 清仓。快照无名称时用代码；`market` 用 `currency`（`CNY`→`a_share`，`HKD`→`hk_share`）；价格用快照 minor÷1000
+- 截图 `shares=0`：仅当已确认仍持有才写 `shares=0`。成本、现价用截图；截图没有则用快照 minor÷1000
+- 已读旧行 `shares>0` 但截图没有该代码：仅当截图是完整持仓页，且（截图无时刻，或该行 `recorded_at` 不晚于截图时刻）才写 `shares=0`。名称用代码；`market` 用 `currency`（`CNY`→`a_share`，`HKD`→`hk_share`）；`cost_price`=`cost_price_minor`÷1000，`market_price`=`market_price_minor`÷1000
+- 截图不完整，或截图有时刻且旧行更晚：不要因截图没有该代码就清仓，回报这些代码
 - 未确认仍持有的清仓：跳过并回报。不要新建，不要让整次导入失败
 
 **已有 `account_id`**
 
 1. `get_stock_day_snapshot(account_id, 截图日)`。这不是完整持仓。
 2. 用读到的行按第 3 节分类。
-3. 按上面的写入名单调用 `import_stock_positions`，带 `account_id`，`recorded_at`=截图日。没读到的截图 `shares≥1` 行仍写入。已读到但截图消失的持仓要写入清仓。
+3. 按上面的写入名单调用 `import_stock_positions`，带 `account_id`，`recorded_at`=截图日。没读到的截图 `shares≥1` 行仍写入。完整截图里消失、且已确认仍持有的旧行要写入清仓。
 
 **没有 `account_id`**
 
@@ -62,7 +65,7 @@ description: Use when the user sends a broker holdings screenshot or asks to imp
 | 类 | 判定 | 写入 |
 |----|------|------|
 | 新增 | 已读旧行中无此代码，或 0→正 | 新行，`shares≥1` |
-| 清仓 | 已读旧行 `shares>0`，截图为 0 或该行消失 | `shares=0` |
+| 清仓 | 已读旧行 `shares>0`，截图为 0；或完整截图中该行消失，且截图无时刻或旧 mark 不晚于截图 | `shares=0` |
 | 股数变化 | 两边都 >0 且股数不同 | 新股数 |
 | 成本变化 | 成本不同（可与股数同时变） | 新成本 |
 | 仅价格变化 | 股数、成本不变，现价变 | 新现价 |
@@ -79,4 +82,4 @@ description: Use when the user sends a broker holdings screenshot or asks to imp
 
 示意（名单每次以截图为准）：深市加仓且成本下降；同名港股另计；沪市仅成本微调且可为负；新 ETF；旧 ETF 持仓变 0。
 
-回报：写入账户、各类变化、核对结果、跳过的清仓、无法判断消失的股票、无法从当天快照看全的行。
+回报：写入账户、各类变化、核对结果、跳过的清仓、因截图不完整或旧 mark 更晚而未清仓的代码、无法判断消失的股票、无法从当天快照看全的行。
