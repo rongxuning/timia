@@ -41,7 +41,7 @@ description: Use when the user sends a broker holdings screenshot or asks to imp
 
 - 截图 `shares≥1`：写入
 - 截图 `shares=0`：仅当已确认仍持有才写 `shares=0`。成本、现价用截图；截图没有则用快照 minor÷1000
-- 已读旧行 `shares>0` 但截图没有该代码：仅当截图是完整持仓页，且（截图无时刻，或该行 `recorded_at` 不晚于截图时刻）才写 `shares=0`。名称用代码；`market` 用 `currency`（`CNY`→`a_share`，`HKD`→`hk_share`）；`cost_price`=`cost_price_minor`÷1000，`market_price`=`market_price_minor`÷1000
+- 已读旧行 `shares>0` 但截图没有该代码：仅当截图是完整持仓页，且（截图无时刻，或该行 `recorded_at` 不晚于截图时刻）才写 `shares=0`。比较前把快照 `recorded_at` 和截图时刻都换到同一时区（默认 `Asia/Shanghai`），不要直接比钟面数字。名称用代码；`market` 用 `currency`（`CNY`→`a_share`，`HKD`→`hk_share`）；`cost_price`=`cost_price_minor`÷1000，`market_price`=`market_price_minor`÷1000
 - 截图不完整，或截图有时刻且旧行更晚：不要因截图没有该代码就清仓，回报这些代码
 - 未确认仍持有的清仓：跳过并回报。不要新建，不要让整次导入失败
 
@@ -65,7 +65,7 @@ description: Use when the user sends a broker holdings screenshot or asks to imp
 | 类 | 判定 | 写入 |
 |----|------|------|
 | 新增 | 已读旧行中无此代码，或 0→正 | 新行，`shares≥1` |
-| 清仓 | 已读旧行 `shares>0`，截图为 0；或完整截图中该行消失，且截图无时刻或旧 mark 不晚于截图 | `shares=0` |
+| 清仓 | 已读旧行 `shares>0`，截图为 0；或完整截图中该行消失，且截图无时刻或旧 mark 不晚于截图（同一时区比较） | `shares=0` |
 | 股数变化 | 两边都 >0 且股数不同 | 新股数 |
 | 成本变化 | 成本不同（可与股数同时变） | 新成本 |
 | 仅价格变化 | 股数、成本不变，现价变 | 新现价 |
