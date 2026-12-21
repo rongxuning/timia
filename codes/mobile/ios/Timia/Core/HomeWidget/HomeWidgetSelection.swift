@@ -2,11 +2,31 @@ import Foundation
 
 func homeWidgetTodayTasks(
     columns: [String: [ScheduleTask]],
+    totals: [String: Int]? = nil,
     limit: Int = 50
 ) -> (tasks: [ScheduleTask], overflow: Int) {
     let ordered = ["todo", "doing", "done"].flatMap { columns[$0] ?? [] }
     let capped = Array(ordered.prefix(max(limit, 0)))
-    return (capped, max(ordered.count - capped.count, 0))
+    let total: Int
+    if let totals {
+        total = ["todo", "doing", "done"].reduce(0) { sum, status in
+            sum + (totals[status] ?? (columns[status]?.count ?? 0))
+        }
+    } else {
+        total = ordered.count
+    }
+    return (capped, max(total - capped.count, 0))
+}
+
+/// The swimlane API returns at most 20 completed tasks unless the request pages `status=done`.
+func homeWidgetNeedsMoreDone(
+    activeCount: Int,
+    fetchedDone: Int,
+    doneTotal: Int,
+    limit: Int = 50
+) -> Bool {
+    let target = min(max(limit, 0), max(activeCount, 0) + max(doneTotal, 0))
+    return max(activeCount, 0) + max(fetchedDone, 0) < target
 }
 
 func homeWidgetPrefix(_ tasks: [ScheduleTask], limit: Int) -> [ScheduleTask] {

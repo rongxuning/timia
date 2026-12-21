@@ -156,10 +156,11 @@ enum HomeWidgetSnapshotBuilder {
         weeks: [CalendarWeek],
         weekStartsOn: Int,
         involvement: String,
+        totals: [String: Int] = [:],
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> HomeWidgetSnapshot {
-        let today = homeWidgetTodayTasks(columns: columns)
+        let today = homeWidgetTodayTasks(columns: columns, totals: totals.isEmpty ? nil : totals)
         let parts = calendar.dateComponents([.year, .month], from: now)
         let monthTasks = homeWidgetMonthTasks(from: weeks).mapValues { tasks in
             tasks.map {

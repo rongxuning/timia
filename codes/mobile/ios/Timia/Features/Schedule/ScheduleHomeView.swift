@@ -1095,8 +1095,10 @@ struct ScheduleHomeView: View {
     }
 
     private func publishHomeWidgetTodos() {
+        // The in-app swimlane is keyed by `selectedDate` and pages 5 rows at a time.
+        // Today's full list is filled by the widget refresh, which always queries today.
         var snapshot = HomeWidgetSnapshotStore.load() ?? HomeWidgetSnapshotBuilder.make(
-            columns: todoColumns,
+            columns: [:],
             future: futureTasks,
             overdue: overdueTasks,
             weeks: [],
@@ -1104,7 +1106,7 @@ struct ScheduleHomeView: View {
             involvement: todoPeopleFilter.involvementQueryValue
         )
         let built = HomeWidgetSnapshotBuilder.make(
-            columns: todoColumns,
+            columns: [:],
             future: futureTasks,
             overdue: overdueTasks,
             weeks: [],
@@ -1115,12 +1117,33 @@ struct ScheduleHomeView: View {
         snapshot.updatedAt = built.updatedAt
         snapshot.weekStartsOn = built.weekStartsOn
         snapshot.involvement = built.involvement
-        snapshot.today = built.today
-        snapshot.todayOverflow = built.todayOverflow
         snapshot.future = built.future
         snapshot.overdue = built.overdue
         snapshot.lastError = nil
         saveAndReloadHomeWidgets(snapshot)
+    }
+
+    private func patchHomeWidgetTask(_ task: ScheduleTask) {
+        guard var snapshot = HomeWidgetSnapshotStore.load() else { return }
+        func update(_ rows: inout [HomeWidgetTodo]) {
+            guard let index = rows.firstIndex(where: { $0.id == task.id }) else { return }
+            rows[index].status = task.status
+            rows[index].completedAt = task.completedAt
+            rows[index].version = task.version
+            rows[index].title = task.title
+        }
+        update(&snapshot.today)
+        update(&snapshot.future)
+        update(&snapshot.overdue)
+        for key in snapshot.monthTasksByDay.keys {
+            guard var tasks = snapshot.monthTasksByDay[key],
+                  let index = tasks.firstIndex(where: { $0.id == task.id }) else { continue }
+            tasks[index].status = task.status
+            tasks[index].title = task.title
+            snapshot.monthTasksByDay[key] = tasks
+        }
+        snapshot.updatedAt = Date()
+        HomeWidgetSnapshotStore.save(snapshot)
     }
 
     private func publishHomeWidgetCalendar() {
@@ -1897,6 +1920,7 @@ struct ScheduleHomeView: View {
         updated.location = response.location
         replaceTodoTask(updated)
         ScreenNotificationManager.shared.scheduleDidChange(api: session.api)
+        patchHomeWidgetTask(updated)
         publishHomeWidgetTodos()
     }
 

@@ -111,7 +111,7 @@ enum HomeWidgetAPI {
                 URLQueryItem(name: "anchor", value: dayKey),
                 URLQueryItem(name: "timezone", value: timezone),
                 URLQueryItem(name: "involvement", value: involvement),
-                URLQueryItem(name: "completed_limit", value: "50"),
+                URLQueryItem(name: "completed_limit", value: "20"),
             ]
         )
         async let future: ScheduleOverdue = request(
@@ -126,17 +126,71 @@ enum HomeWidgetAPI {
             path: "/views/schedule/overdue",
             query: bucketQuery(involvement: involvement, timezone: timezone)
         )
-        let columns = try await swimlane
+        let swimlaneColumns = try await swimlane
+        let columns = try await todayColumns(
+            baseURL: baseURL,
+            token: token,
+            dayKey: dayKey,
+            timezone: timezone,
+            involvement: involvement,
+            initial: swimlaneColumns
+        )
         return HomeWidgetSnapshotBuilder.make(
-            columns: columns.columns,
+            columns: columns,
             future: try await future.items,
             overdue: try await overdue.items,
             weeks: try await month.weeks ?? [],
             weekStartsOn: weekStartsOn,
             involvement: involvement,
+            totals: swimlaneColumns.totals,
             now: now,
             calendar: calendar
         )
+    }
+
+    /// `completed_limit` cannot exceed 20, so today's done column is paged with `status=done`.
+    private static func todayColumns(
+        baseURL: URL,
+        token: String,
+        dayKey: String,
+        timezone: String,
+        involvement: String,
+        initial: ScheduleColumns
+    ) async throws -> [String: [ScheduleTask]] {
+        var columns = initial.columns
+        var done = columns["done"] ?? []
+        let activeCount = (columns["todo"]?.count ?? 0) + (columns["doing"]?.count ?? 0)
+        let doneTotal = initial.totals["done"] ?? done.count
+        var offset = done.count
+        var hasMore = initial.hasMore["done"] == true
+        while hasMore, homeWidgetNeedsMoreDone(
+            activeCount: activeCount,
+            fetchedDone: done.count,
+            doneTotal: doneTotal
+        ) {
+            let page: ScheduleColumns = try await request(
+                baseURL: baseURL,
+                token: token,
+                path: "/views/schedule/swimlane",
+                query: [
+                    URLQueryItem(name: "scope", value: "me"),
+                    URLQueryItem(name: "anchor", value: dayKey),
+                    URLQueryItem(name: "timezone", value: timezone),
+                    URLQueryItem(name: "involvement", value: involvement),
+                    URLQueryItem(name: "status", value: "done"),
+                    URLQueryItem(name: "limit", value: "20"),
+                    URLQueryItem(name: "offset", value: String(offset)),
+                ]
+            )
+            let next = page.columns["done"] ?? []
+            if next.isEmpty { break }
+            let existing = Set(done.map(\.id))
+            done.append(contentsOf: next.filter { !existing.contains($0.id) })
+            offset += next.count
+            hasMore = page.hasMore["done"] == true
+        }
+        columns["done"] = done
+        return columns
     }
 
     private static func bucketQuery(involvement: String, timezone: String) -> [URLQueryItem] {

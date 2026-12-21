@@ -22,6 +22,26 @@ final class HomeWidgetSelectionTests: XCTestCase {
         XCTAssertEqual(result.tasks.first?.id, "t0")
     }
 
+    func testTodayOverflowUsesServerTotalsWhenDonePageIsPartial() {
+        let columns = [
+            "todo": [task("t1", status: "todo")],
+            "doing": [task("d1", status: "doing")],
+            "done": (0..<20).map { task("c\($0)", status: "done") },
+        ]
+        let result = homeWidgetTodayTasks(
+            columns: columns,
+            totals: ["todo": 1, "doing": 1, "done": 60]
+        )
+        XCTAssertEqual(result.tasks.count, 22)
+        XCTAssertEqual(result.overflow, 40)
+        XCTAssertTrue(
+            homeWidgetNeedsMoreDone(activeCount: 2, fetchedDone: 20, doneTotal: 60)
+        )
+        XCTAssertFalse(
+            homeWidgetNeedsMoreDone(activeCount: 40, fetchedDone: 10, doneTotal: 60)
+        )
+    }
+
     func testFutureAndOverdueKeepThree() {
         let items = (0..<5).map { task("f\($0)", status: "todo") }
         XCTAssertEqual(homeWidgetPrefix(items, limit: 3).map(\.id), ["f0", "f1", "f2"])

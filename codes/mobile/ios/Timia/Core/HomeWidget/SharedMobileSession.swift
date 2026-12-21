@@ -47,6 +47,7 @@ enum SharedMobileSession {
 
     static func delete(_ account: String) {
         delete(account, accessGroup: sharedAccessGroup())
+        delete(account, accessGroup: legacyAccessGroup())
         delete(account, accessGroup: nil)
     }
 
@@ -62,11 +63,16 @@ enum SharedMobileSession {
             KeychainStore.Account.pendingRefreshRequestID,
         ]
         for account in accounts {
-            if copyData(account, accessGroup: shared) != nil { continue }
+            if copyData(account, accessGroup: shared) != nil {
+                delete(account, accessGroup: legacy)
+                continue
+            }
             guard let data = copyData(account, accessGroup: legacy) ?? copyData(account, accessGroup: nil) else {
                 continue
             }
-            _ = write(data, account: account, accessGroup: shared)
+            if write(data, account: account, accessGroup: shared) {
+                delete(account, accessGroup: legacy)
+            }
         }
     }
 
@@ -98,7 +104,7 @@ enum SharedMobileSession {
         return prefix + "online.timia.ios.shared"
     }
 
-    private static func legacyAccessGroup() -> String? {
+    static func legacyAccessGroup() -> String? {
         guard let prefix = teamPrefix() else { return nil }
         return prefix + "online.timia.ios"
     }

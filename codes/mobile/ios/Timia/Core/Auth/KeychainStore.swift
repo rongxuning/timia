@@ -96,6 +96,7 @@ final class KeychainStore: @unchecked Sendable {
 
     func delete(_ account: String) {
         delete(account, accessGroup: SharedMobileSession.sharedAccessGroup())
+        delete(account, accessGroup: SharedMobileSession.legacyAccessGroup())
         delete(account, accessGroup: nil)
     }
 
