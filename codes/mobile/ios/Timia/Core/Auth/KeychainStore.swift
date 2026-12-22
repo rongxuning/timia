@@ -436,7 +436,7 @@ actor CredentialManager {
     }
 
     func refresh(force: Bool = false) async throws -> MobileTokenResponse {
-        try await SharedMobileSession.withRefreshLock {
+        try await SharedMobileSession.withRefreshLock { [self] in
             try await self.refreshLocked(force: force)
         }
     }
