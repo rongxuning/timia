@@ -154,6 +154,37 @@ final class HomeWidgetSelectionTests: XCTestCase {
         )
     }
 
+    func testLeavingThePeopleFilterDropsTheRowAcrossReload() {
+        let me = "me"
+        let assigned = peopleTask("f0", assignee: me, participants: [])
+        let reassigned = peopleTask("f0", assignee: "other", participants: [])
+        XCTAssertTrue(taskMatchesTodoPeopleFilter(assigned, userId: me, filter: .assignee))
+        XCTAssertFalse(taskMatchesTodoPeopleFilter(reassigned, userId: me, filter: .assignee))
+
+        let existing = (0..<8).map { todo("f\($0)", status: "todo") }
+        let dropped = homeWidgetDroppedIDs(
+            [],
+            taskID: "f0",
+            wasInBucket: true,
+            stillInBucket: taskMatchesTodoPeopleFilter(reassigned, userId: me, filter: .assignee)
+        )
+        let page = ["f1", "f2", "f3", "f4", "f5"].map { todo($0, status: "todo") }
+        let reconciled = homeWidgetIDsAfterFirstPageReload(
+            dropped: dropped,
+            pageIDs: page.map(\.id),
+            sameFilter: true
+        )
+        let merged = homeWidgetMergedBucket(
+            existing: existing,
+            loaded: page,
+            loadedIsComplete: false,
+            knownIDs: reconciled.loaded,
+            droppedIDs: reconciled.dropped
+        )
+        XCTAssertEqual(reconciled.dropped, ["f0"])
+        XCTAssertEqual(merged.map(\.id), ["f1", "f2", "f3", "f4", "f5", "f6", "f7"])
+    }
+
     func testEditorRemovalStaysOffTheWidgetAfterFirstPageReload() {
         let existing = (0..<8).map { todo("f\($0)", status: "todo") }
         var dropped = homeWidgetDroppedIDs(
@@ -434,6 +465,14 @@ func homeWidgetTestTask(_ id: String, status: String, title: String = "任务") 
 
 private func task(_ id: String, status: String, title: String = "任务") -> ScheduleTask {
     homeWidgetTestTask(id, status: status, title: title)
+}
+
+private func peopleTask(_ id: String, assignee: String, participants: [String]) -> ScheduleTask {
+    var task = homeWidgetTestTask(id, status: "todo")
+    task.assignee = UserBrief(id: assignee, displayName: assignee)
+    task.participants = participants.map { UserBrief(id: $0, displayName: $0) }
+    task.createdBy = UserBrief(id: "me", displayName: "me")
+    return task
 }
 
 private func todo(_ id: String, status: String) -> HomeWidgetTodo {

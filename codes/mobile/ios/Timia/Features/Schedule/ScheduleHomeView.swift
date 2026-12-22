@@ -1178,22 +1178,25 @@ struct ScheduleHomeView: View {
             rows[index].title = task.title
         }
         update(&snapshot.today)
+        let matchesFilter = taskMatchesCurrentPeopleFilter(task)
         syncHomeWidgetBucket(
             &snapshot.future,
             task: task,
-            keep: isTodoTaskFuture(task),
+            keep: matchesFilter && isTodoTaskFuture(task),
             includeDate: true,
             update: update
         )
         syncHomeWidgetBucket(
             &snapshot.overdue,
             task: task,
-            keep: isTodoTaskOverdue(task),
+            keep: matchesFilter && isTodoTaskOverdue(task),
             includeDate: true,
             update: update
         )
         var undatedRows = snapshot.undatedTasks
-        let keepUndated = isTodoTaskUndated(task) && (task.status == "todo" || task.status == "doing")
+        let keepUndated = matchesFilter
+            && isTodoTaskUndated(task)
+            && (task.status == "todo" || task.status == "doing")
         syncHomeWidgetBucket(
             &undatedRows,
             task: task,
@@ -1280,8 +1283,14 @@ struct ScheduleHomeView: View {
         switch change {
         case .deleted(let taskID):
             removeHomeWidgetTodo(taskID)
-        case let .saved(response, workspaceId, projectId):
-            let task = scheduleTaskFromEditor(response, workspaceId: workspaceId, projectId: projectId)
+        case let .saved(response, workspaceId, projectId, assigneeUserId, participantUserIds):
+            let task = scheduleTaskFromEditor(
+                response,
+                workspaceId: workspaceId,
+                projectId: projectId,
+                assigneeUserId: assigneeUserId,
+                participantUserIds: participantUserIds
+            )
             noteHomeWidgetBucketMembership(task)
             patchHomeWidgetTask(task)
             WidgetCenter.shared.reloadTimelines(ofKind: HomeWidgetSnapshotStore.calendarKind)
@@ -1292,9 +1301,12 @@ struct ScheduleHomeView: View {
     private func scheduleTaskFromEditor(
         _ response: ItemResponse,
         workspaceId: String,
-        projectId: String
+        projectId: String,
+        assigneeUserId: String?,
+        participantUserIds: [String]
     ) -> ScheduleTask {
         let fallback = selectedTask?.id == response.id ? selectedTask : nil
+        let createdBy = fallback?.createdBy ?? UserBrief(id: user.id, displayName: user.displayName)
         return ScheduleTask(
             id: response.id,
             title: response.title,
@@ -1307,9 +1319,11 @@ struct ScheduleHomeView: View {
             completedAt: response.completedAt,
             details: response.details,
             version: response.version,
-            createdBy: fallback?.createdBy,
-            assignee: fallback?.assignee,
-            participants: fallback?.participants,
+            createdBy: createdBy,
+            assignee: assigneeUserId.map { userBrief($0, fallback: fallback?.assignee) },
+            participants: participantUserIds.map { id in
+                userBrief(id, fallback: fallback?.participants?.first { $0.id == id })
+            },
             location: response.location,
             workspaceId: workspaceId,
             workspaceName: fallback?.workspaceName ?? "",
@@ -1318,8 +1332,19 @@ struct ScheduleHomeView: View {
         )
     }
 
+    private func userBrief(_ id: String, fallback: UserBrief?) -> UserBrief {
+        if let fallback, fallback.id == id { return fallback }
+        if id == user.id { return UserBrief(id: user.id, displayName: user.displayName) }
+        return UserBrief(id: id, displayName: id)
+    }
+
+    private func taskMatchesCurrentPeopleFilter(_ task: ScheduleTask) -> Bool {
+        taskMatchesTodoPeopleFilter(task, userId: user.id, filter: todoPeopleFilter)
+    }
+
     private func noteHomeWidgetBucketMembership(_ task: ScheduleTask) {
         let snapshot = HomeWidgetSnapshotStore.load()
+        let matchesFilter = taskMatchesCurrentPeopleFilter(task)
         let wasFuture = homeWidgetLoadedFutureIDs.contains(task.id)
             || futureTasks.contains(where: { $0.id == task.id })
             || (snapshot?.future.contains(where: { $0.id == task.id }) ?? false)
@@ -1330,13 +1355,13 @@ struct ScheduleHomeView: View {
             homeWidgetDroppedFutureIDs,
             taskID: task.id,
             wasInBucket: wasFuture,
-            stillInBucket: isTodoTaskFuture(task)
+            stillInBucket: matchesFilter && isTodoTaskFuture(task)
         )
         homeWidgetDroppedOverdueIDs = homeWidgetDroppedIDs(
             homeWidgetDroppedOverdueIDs,
             taskID: task.id,
             wasInBucket: wasOverdue,
-            stillInBucket: isTodoTaskOverdue(task)
+            stillInBucket: matchesFilter && isTodoTaskOverdue(task)
         )
     }
 

@@ -30,7 +30,13 @@ private enum TaskEditorFocusField: Hashable {
 }
 
 enum TaskEditorChange {
-    case saved(ItemResponse, workspaceId: String, projectId: String)
+    case saved(
+        ItemResponse,
+        workspaceId: String,
+        projectId: String,
+        assigneeUserId: String?,
+        participantUserIds: [String]
+    )
     case deleted(String)
 }
 
@@ -985,7 +991,18 @@ struct TaskEditorView: View {
                 try await uploadPending(itemId: task.id)
                 saved = updated
             }
-            onItemChanged?(.saved(saved, workspaceId: workspaceId, projectId: projectId))
+            onItemChanged?(
+                .saved(
+                    saved,
+                    workspaceId: workspaceId,
+                    projectId: projectId,
+                    assigneeUserId: assigneeUserId.nilIfBlank,
+                    participantUserIds: taskParticipantIdsForSave(
+                        selected: participantUserIds,
+                        assigneeUserId: assigneeUserId
+                    )
+                )
+            )
             onSaved()
             ScreenNotificationManager.shared.scheduleDidChange(api: session.api)
             dismiss()
