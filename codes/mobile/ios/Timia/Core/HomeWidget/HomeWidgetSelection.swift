@@ -96,6 +96,29 @@ func homeWidgetMergedBucket(
     return Array((capped + tail).prefix(max(limit, 0)))
 }
 
+/// Drop a task only when it actually left a bucket. Tasks that were never in
+/// that bucket stay eligible to appear later, including beyond the first page.
+func homeWidgetDroppedIDs(
+    _ dropped: Set<String>,
+    taskID: String,
+    wasInBucket: Bool,
+    stillInBucket: Bool
+) -> Set<String> {
+    var next = dropped
+    if stillInBucket {
+        next.remove(taskID)
+    } else if wasInBucket {
+        next.insert(taskID)
+    }
+    return next
+}
+
+/// A first-page reload may move a still-valid task onto a later page.
+/// Keep explicit removals, and clear them only when the task is back on this page.
+func homeWidgetDroppedAfterReload(dropped: Set<String>, newPageIDs: Set<String>) -> Set<String> {
+    dropped.subtracting(newPageIDs)
+}
+
 struct HomeWidgetPriorityShare: Equatable, Sendable {
     let band: SchedulePriorityBand
     let fraction: Double

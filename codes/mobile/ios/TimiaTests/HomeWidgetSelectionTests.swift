@@ -133,6 +133,44 @@ final class HomeWidgetSelectionTests: XCTestCase {
         XCTAssertEqual(merged.map(\.id), ["f0", "f1", "f2", "f3", "f4", "f5", "f7"])
     }
 
+    func testDroppedIDsIgnoreTasksThatWereNeverInTheBucket() {
+        let dropped = homeWidgetDroppedIDs(
+            [],
+            taskID: "today",
+            wasInBucket: false,
+            stillInBucket: false
+        )
+        XCTAssertTrue(dropped.isEmpty)
+
+        let removed = homeWidgetDroppedIDs(
+            [],
+            taskID: "future",
+            wasInBucket: true,
+            stillInBucket: false
+        )
+        XCTAssertEqual(removed, ["future"])
+        XCTAssertTrue(
+            homeWidgetDroppedIDs(removed, taskID: "future", wasInBucket: true, stillInBucket: true).isEmpty
+        )
+    }
+
+    func testReloadDoesNotDropATaskThatOnlyLeftTheFirstPage() {
+        XCTAssertEqual(
+            homeWidgetDroppedAfterReload(dropped: ["done"], newPageIDs: ["f1", "f2"]),
+            ["done"]
+        )
+        let existing = (0..<8).map { todo("f\($0)", status: "todo") }
+        let loaded = ["f1", "f2", "f3", "f4", "f5"].map { todo($0, status: "todo") }
+        let merged = homeWidgetMergedBucket(
+            existing: existing,
+            loaded: loaded,
+            loadedIsComplete: false,
+            knownIDs: Set(loaded.map(\.id)),
+            droppedIDs: homeWidgetDroppedAfterReload(dropped: [], newPageIDs: Set(loaded.map(\.id)))
+        )
+        XCTAssertEqual(merged.map(\.id), ["f1", "f2", "f3", "f4", "f5", "f0", "f6", "f7"])
+    }
+
     func testMergedBucketDoesNotReuseAnotherPeopleFilter() {
         let existing = (0..<8).map { todo("old\($0)", status: "todo") }
         let loaded = (0..<5).map { todo("new\($0)", status: "todo") }

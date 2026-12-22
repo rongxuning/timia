@@ -1172,11 +1172,29 @@ struct ScheduleHomeView: View {
             rows[index].title = task.title
         }
         update(&snapshot.today)
-        syncHomeWidgetBucket(&snapshot.future, id: task.id, keep: isTodoTaskFuture(task), update: update)
-        syncHomeWidgetBucket(&snapshot.overdue, id: task.id, keep: isTodoTaskOverdue(task), update: update)
+        syncHomeWidgetBucket(
+            &snapshot.future,
+            task: task,
+            keep: isTodoTaskFuture(task),
+            includeDate: true,
+            update: update
+        )
+        syncHomeWidgetBucket(
+            &snapshot.overdue,
+            task: task,
+            keep: isTodoTaskOverdue(task),
+            includeDate: true,
+            update: update
+        )
         var undatedRows = snapshot.undatedTasks
         let keepUndated = isTodoTaskUndated(task) && (task.status == "todo" || task.status == "doing")
-        syncHomeWidgetBucket(&undatedRows, id: task.id, keep: keepUndated, update: update)
+        syncHomeWidgetBucket(
+            &undatedRows,
+            task: task,
+            keep: keepUndated,
+            includeDate: false,
+            update: update
+        )
         snapshot.undated = undatedRows
         for key in snapshot.monthTasksByDay.keys {
             guard var tasks = snapshot.monthTasksByDay[key],
@@ -1191,14 +1209,19 @@ struct ScheduleHomeView: View {
 
     private func syncHomeWidgetBucket(
         _ rows: inout [HomeWidgetTodo],
-        id: String,
+        task: ScheduleTask,
         keep: Bool,
+        includeDate: Bool,
         update: (inout [HomeWidgetTodo]) -> Void
     ) {
         if keep {
-            update(&rows)
+            if rows.contains(where: { $0.id == task.id }) {
+                update(&rows)
+            } else {
+                rows.append(HomeWidgetSnapshotBuilder.todoRow(task, includeDate: includeDate))
+            }
         } else {
-            rows.removeAll { $0.id == id }
+            rows.removeAll { $0.id == task.id }
         }
     }
 
@@ -1231,23 +1254,31 @@ struct ScheduleHomeView: View {
         page: [String]
     ) {
         let next = Set(page)
-        dropped.formUnion(head.subtracting(next))
-        dropped.subtract(next)
+        dropped = homeWidgetDroppedAfterReload(dropped: dropped, newPageIDs: next)
         head = next
         loaded = next
     }
 
     private func noteHomeWidgetBucketMembership(_ task: ScheduleTask) {
-        if isTodoTaskFuture(task) {
-            homeWidgetDroppedFutureIDs.remove(task.id)
-        } else {
-            homeWidgetDroppedFutureIDs.insert(task.id)
-        }
-        if isTodoTaskOverdue(task) {
-            homeWidgetDroppedOverdueIDs.remove(task.id)
-        } else {
-            homeWidgetDroppedOverdueIDs.insert(task.id)
-        }
+        let snapshot = HomeWidgetSnapshotStore.load()
+        let wasFuture = homeWidgetLoadedFutureIDs.contains(task.id)
+            || futureTasks.contains(where: { $0.id == task.id })
+            || (snapshot?.future.contains(where: { $0.id == task.id }) ?? false)
+        let wasOverdue = homeWidgetLoadedOverdueIDs.contains(task.id)
+            || overdueTasks.contains(where: { $0.id == task.id })
+            || (snapshot?.overdue.contains(where: { $0.id == task.id }) ?? false)
+        homeWidgetDroppedFutureIDs = homeWidgetDroppedIDs(
+            homeWidgetDroppedFutureIDs,
+            taskID: task.id,
+            wasInBucket: wasFuture,
+            stillInBucket: isTodoTaskFuture(task)
+        )
+        homeWidgetDroppedOverdueIDs = homeWidgetDroppedIDs(
+            homeWidgetDroppedOverdueIDs,
+            taskID: task.id,
+            wasInBucket: wasOverdue,
+            stillInBucket: isTodoTaskOverdue(task)
+        )
     }
 
     private func removeHomeWidgetTodo(_ taskID: String) {
@@ -2045,6 +2076,15 @@ struct ScheduleHomeView: View {
         if isTodoTaskOverdue(task) {
             if let index {
                 overdueTasks[index] = task
+            } else if homeWidgetLoadedOverdueIDs.contains(task.id) {
+                overdueTasks.append(task)
+                overdueTasks.sort { lhs, rhs in
+                    let left = homeWidgetParseISO(lhs.endAt) ?? homeWidgetParseISO(lhs.startAt) ?? .distantFuture
+                    let right = homeWidgetParseISO(rhs.endAt) ?? homeWidgetParseISO(rhs.startAt) ?? .distantFuture
+                    if left != right { return left < right }
+                    return lhs.id < rhs.id
+                }
+                overdueTotal += 1
             }
             return
         }
@@ -2058,6 +2098,15 @@ struct ScheduleHomeView: View {
         if isTodoTaskFuture(task) {
             if let index {
                 futureTasks[index] = task
+            } else if homeWidgetLoadedFutureIDs.contains(task.id) {
+                futureTasks.append(task)
+                futureTasks.sort { lhs, rhs in
+                    let left = homeWidgetParseISO(lhs.startAt) ?? homeWidgetParseISO(lhs.endAt) ?? .distantFuture
+                    let right = homeWidgetParseISO(rhs.startAt) ?? homeWidgetParseISO(rhs.endAt) ?? .distantFuture
+                    if left != right { return left < right }
+                    return lhs.id < rhs.id
+                }
+                futureTotal += 1
             }
             return
         }
