@@ -29,6 +29,44 @@ async def get_item_impl(
     return trim_item_summary(data)
 
 
+_ITEM_DETAIL_KEYS = (
+    "workspace_id",
+    "project_id",
+    "id",
+    "title",
+    "body",
+    "color",
+    "status",
+    "priority",
+    "start_at",
+    "end_at",
+    "completed_at",
+    "details",
+    "version",
+    "created_by",
+    "assignee",
+    "participants",
+    "location",
+    "location_lat",
+    "location_lng",
+    "comments",
+)
+
+
+async def get_item_detail_impl(
+    client: TimiaHttpClient,
+    workspace_id: str,
+    project_id: str,
+    item_id: str,
+) -> dict[str, Any]:
+    data = await client.request(
+        "GET",
+        f"/views/workspace/{workspace_id}/projects/{project_id}/items/{item_id}/detail",
+    )
+    return {key: data[key] for key in _ITEM_DETAIL_KEYS if key in data}
+
+
+
 async def list_items_impl(
     client: TimiaHttpClient,
     workspace_id: str,

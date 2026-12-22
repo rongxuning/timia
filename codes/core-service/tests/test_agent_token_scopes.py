@@ -7,6 +7,8 @@ from app.services.agent_tokens import required_scope_for_request
     ("method", "path", "expected"),
     [
         ("GET", "/auth/me", "profile:read"),
+        ("PATCH", "/auth/me", "profile:read"),
+        ("GET", "/views/me/analytics", "profile:read"),
         ("GET", "/auth/agent-tokens", "admin:tokens"),
         ("POST", "/auth/agent-tokens", "admin:tokens"),
         ("DELETE", "/auth/agent-tokens/abc", "admin:tokens"),
@@ -14,6 +16,12 @@ from app.services.agent_tokens import required_scope_for_request
         ("GET", "/workspaces", "workspace:read"),
         ("GET", "/views/workspace/x/activity", "workspace:read"),
         ("POST", "/workspaces/w/projects/p/items/i/comments", "workspace:write"),
+        ("POST", "/workspaces", "workspace:write"),
+        ("PATCH", "/workspaces/w", "workspace:write"),
+        ("PATCH", "/workspaces/w/favorite", "workspace:write"),
+        ("POST", "/workspaces/w/projects", "workspace:write"),
+        ("PATCH", "/workspaces/w/projects/p", "workspace:write"),
+        ("GET", "/workspaces/w/members", "workspace:read"),
         ("GET", "/views/schedule/calendar", "schedule:read"),
         ("GET", "/workspaces/w/projects/p/items", "schedule:read"),
         ("POST", "/workspaces/w/projects/p/items", "schedule:write"),
@@ -29,7 +37,13 @@ from app.services.agent_tokens import required_scope_for_request
         ("GET", "/views/plans/p1", "plans:read"),
         ("GET", "/views/plan-notifications", "plans:read"),
         ("POST", "/plan-templates/t1/subscribe", "plans:write"),
+        ("POST", "/plan-templates/t1/apply", "plans:write"),
         ("POST", "/plan-subscriptions/s1/import-current-period", "plans:write"),
+        ("POST", "/plan-subscriptions/s1/cancel", "plans:write"),
+        ("GET", "/plan-subscriptions/s1/current-period", "plans:read"),
+        ("POST", "/plan-apply-runs/r1/confirm", "plans:write"),
+        ("POST", "/plan-apply-runs/r1/skip", "plans:write"),
+        ("POST", "/plan-notifications/n1/read", "plans:write"),
         ("GET", "/views/me/health", "health:read"),
         ("GET", "/views/me/health/workouts", "health:read"),
         ("GET", "/views/me/health/workouts/w1", "health:read"),
@@ -61,4 +75,4 @@ def test_unknown_path_returns_sentinel():
     assert required_scope_for_request("POST", "/asset-accounts/a1/stock-cash") == "__deny__"
     assert required_scope_for_request("PATCH", "/asset-holdings/h1") == "__deny__"
     assert required_scope_for_request("DELETE", "/sticky-notes/n1") == "__deny__"
-    assert required_scope_for_request("POST", "/plan-templates/t1/apply") == "__deny__"
+    assert required_scope_for_request("POST", "/plan-templates/t1/apply") == "plans:write"

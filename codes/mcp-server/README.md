@@ -1,4 +1,4 @@
-# Timia MCP Server (`timia-mcp`)
+# Timia MCP Server (`timia`)
 
 MCP server for Timia schedule, workspace, and item tools. Calls go through
 core-service REST with a Personal Access Token (`tm_pat_…`).
@@ -38,7 +38,9 @@ curl -s -X POST https://timia.online/core-service/auth/agent-tokens \
 
 Save the one-time `token` value (`tm_pat_…`).
 
-Cursor `mcpServers` key is always **`timia-mcp`** (not `timia-prod` or `timia`). Pick one mode; do not register the same key twice.
+Cursor `mcpServers` key is **`timia`**. That key is the name shown in Cursor. The process command remains `timia-mcp`. Do not use `timia-prod`. Pick one mode; do not register the same key twice.
+
+The server advertises the Timia App icon in MCP `serverInfo.icons` (`src`, `mimeType`, `sizes`). Cursor `mcp.json` has no icon field.
 
 ## Mode A — stdio → local API
 
@@ -47,13 +49,13 @@ Cursor `mcpServers` key is always **`timia-mcp`** (not `timia-prod` or `timia`).
 ```json
 {
   "mcpServers": {
-    "timia-mcp": {
+    "timia": {
       "command": "uv",
       "args": ["--directory", "/abs/path/codes/mcp-server", "run", "timia-mcp"],
       "env": {
         "TIMIA_API_BASE": "http://127.0.0.1:8000",
         "TIMIA_PAT": "tm_pat_…",
-        "TIMIA_TOOL_PROFILE": "p0"
+        "TIMIA_TOOL_PROFILE": "full"
       }
     }
   }
@@ -67,13 +69,13 @@ Same as Mode A, but point at production core-service (no hosted MCP required):
 ```json
 {
   "mcpServers": {
-    "timia-mcp": {
+    "timia": {
       "command": "uv",
       "args": ["--directory", "/abs/path/codes/mcp-server", "run", "timia-mcp"],
       "env": {
         "TIMIA_API_BASE": "https://timia.online/core-service",
         "TIMIA_PAT": "tm_pat_…",
-        "TIMIA_TOOL_PROFILE": "p0"
+        "TIMIA_TOOL_PROFILE": "full"
       }
     }
   }
@@ -87,7 +89,7 @@ After deploy, Cursor connects over HTTPS (no local `uv` process):
 ```json
 {
   "mcpServers": {
-    "timia-mcp": {
+    "timia": {
       "url": "https://timia.online/mcp",
       "headers": {
         "Authorization": "Bearer tm_pat_…"
@@ -123,7 +125,7 @@ make mcp-server-http
 | `TIMIA_MCP_PORT` | no | `8100` | HTTP port |
 | `TIMIA_MCP_PATH` | no | `/mcp` | Streamable HTTP mount path |
 | `TIMIA_READONLY` | no | `false` | When `true`, blocks write tools |
-| `TIMIA_TOOL_PROFILE` | no | `p0` | `p0`, `p1`, or `full` |
+| `TIMIA_TOOL_PROFILE` | no | `full` | `p0`, `p1`, or `full` |
 | `TIMIA_TIMEOUT_SECONDS` | no | `30` | HTTP timeout per request |
 | `TIMIA_DEFAULT_TIMEZONE` | no | `Asia/Shanghai` | Default timezone for schedule tools |
 
@@ -131,30 +133,47 @@ make mcp-server-http
 
 | Tool | Scope | Description |
 |------|-------|-------------|
-| `whoami` | `profile:read` | Current user identity |
+| `whoami` | `profile:read` | Current user identity and calendar preferences |
+| `update_profile` | `profile:read` | Update `week_starts_on` and `show_lunar_calendar` |
+| `get_analytics` | `profile:read` | Personal analytics summary |
 | `list_workspaces` | `workspace:read` | Workspaces the user belongs to |
 | `list_projects` | `workspace:read` | Projects in a workspace |
+| `create_workspace` | `workspace:write` | Create a workspace |
+| `update_workspace` | `workspace:write` | Update workspace name, description, or color |
+| `set_workspace_favorite` | `workspace:write` | Favorite or unfavorite a workspace |
+| `create_project` | `workspace:write` | Create a project in a workspace |
+| `update_project` | `workspace:write` | Update or archive a project |
+| `set_project_favorite` | `workspace:write` | Favorite or unfavorite a project |
+| `list_workspace_members` | `workspace:read` | Workspace members |
+| `list_project_members` | `workspace:read` | Project members |
 | `get_workspace_dashboard` | `workspace:read` | Workspace home dashboard |
 | `get_project_dashboard` | `workspace:read` | Project home dashboard |
 | `get_activity` | `workspace:read` | Recent workspace activity |
 | `list_comments` | `workspace:read` | Comments on an item |
 | `add_comment` | `workspace:write` | Add a comment to an item |
+| `list_assets` | `assets:read` | Personal asset book, institutions, and account ids |
+| `get_stock_account` | `assets:read` | One stock account's positions for a date range |
+| `get_bank_account` | `assets:read` | One bank account's products for a date range |
 | `import_stock_positions` | `assets:write` | Write stock positions, optionally at a `recorded_at` snapshot time |
 | `upsert_asset_fx_rate` | `assets:write` | Upsert a display FX rate (CNY per 1 unit of a currency) |
 | `get_stock_day_snapshot` | `assets:read` | Whether a stock account already has marks on a calendar day |
-| `get_schedule` | `schedule:read` | Calendar items (day/week/month) |
+| `get_schedule` | `schedule:read` | Calendar items (day/week/month) or year heatmap summaries |
 | `get_schedule_dashboard` | `schedule:read` | Personal schedule dashboard |
 | `list_overdue` | `schedule:read` | Overdue items |
 | `list_undated` | `schedule:read` | Items without dates |
 | `list_priority` | `schedule:read` | Priority quadrant items |
+| `list_future` | `schedule:read` | Upcoming items |
+| `get_schedule_map` | `schedule:read` | Items with map coordinates |
+| `get_schedule_swimlane` | `schedule:read` | Items grouped by status columns |
 | `get_item` | `schedule:read` | Single item summary |
+| `get_item_detail` | `schedule:read` | Item body, people, location, version, comments |
 | `list_items` | `schedule:read` | Items in a project |
 | `create_item` | `schedule:write` | Create a schedule item |
 | `update_item` | `schedule:write` | Update an item (requires `version`) |
 | `complete_item` | `schedule:write` | Mark item done |
 | `parse_natural_language` | `schedule:write` | Parse NL text into a draft (no persist) |
 
-Default PATs include the P0 scopes above, including `assets:read` and `assets:write`. Notes, plans, and health are omitted until the token is created with those scopes. A token minted before `assets:write` existed must be recreated to import positions or set FX rates.
+Default PATs include profile, schedule, workspace, assets, notes, plans, and health read scopes. A token minted before a scope existed must be recreated to call the matching tools.
 
 ### Stock snapshots
 
@@ -185,14 +204,25 @@ P1 is P0 plus sticky notes and plans. `p1` and `full` also expose read-only reso
 | Tool | Scope | Description |
 |------|-------|-------------|
 | `list_sticky_notes` | `notes:read` | List sticky notes |
+| `get_sticky_note` | `notes:read` | One sticky note |
 | `create_sticky_note` | `notes:write` | Create a sticky note |
+| `update_sticky_note` | `notes:write` | Update a sticky note |
 | `ai_parse_sticky_note` | `notes:write` | Parse a note into a draft (no item yet) |
+| `list_sticky_note_parses` | `notes:read` | List parse drafts for a note |
 | `convert_sticky_note` | `notes:write` | Create a real item; requires `workspace_id` and `project_id` |
 | `search_plans` | `plans:read` | Search plan templates |
 | `get_plan` | `plans:read` | Plan detail and slots |
+| `list_imported_plans` | `plans:read` | Templates already imported |
+| `list_subscribed_plans` | `plans:read` | Current subscriptions |
+| `apply_plan` | `plans:write` | Apply a plan-mode template and create real tasks |
 | `subscribe_plan` | `plans:write` | Subscribe and may create real tasks; requires workspace and project |
+| `preview_plan_period` | `plans:read` | Preview the current subscription period |
 | `import_plan_period` | `plans:write` | Import the current period as real tasks |
+| `confirm_plan_run` | `plans:write` | Confirm a pending apply run and create real tasks |
+| `skip_plan_run` | `plans:write` | Skip a pending apply run |
+| `cancel_plan_subscription` | `plans:write` | Cancel a subscription |
 | `list_plan_notifications` | `plans:read` | Plan notifications |
+| `mark_plan_notification_read` | `plans:write` | Mark a plan notification read |
 
 Example PAT that can call P1:
 

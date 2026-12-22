@@ -78,6 +78,40 @@ async def ai_parse_sticky_note_impl(client: TimiaHttpClient, note_id: str) -> di
     return trim_parse(data)
 
 
+async def get_sticky_note_impl(client: TimiaHttpClient, note_id: str) -> dict[str, Any]:
+    data = await client.request("GET", f"/sticky-notes/{note_id}")
+    return trim_note(data)
+
+
+async def update_sticky_note_impl(
+    client: TimiaHttpClient,
+    note_id: str,
+    title: str | None = None,
+    content: str | None = None,
+) -> dict[str, Any]:
+    assert_writable(client._settings)
+    payload: dict[str, Any] = {}
+    if title is not None:
+        payload["title"] = title
+    if content is not None:
+        payload["content"] = content
+    data = await client.request("PATCH", f"/sticky-notes/{note_id}", json=payload)
+    return trim_note(data)
+
+
+async def list_sticky_note_parses_impl(
+    client: TimiaHttpClient,
+    note_id: str,
+    latest: bool = False,
+) -> list[dict[str, Any]]:
+    data = await client.request(
+        "GET",
+        f"/sticky-notes/{note_id}/parses",
+        params={"latest": latest},
+    )
+    return [trim_parse(row) for row in data]
+
+
 async def convert_sticky_note_impl(
     client: TimiaHttpClient,
     note_id: str,

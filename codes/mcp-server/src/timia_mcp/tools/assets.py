@@ -302,6 +302,156 @@ async def upsert_asset_fx_rate_impl(
     }
 
 
+def _trim_account_node(account: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": account.get("id"),
+        "code": account.get("code"),
+        "name": account.get("name"),
+        "account_kind": account.get("account_kind"),
+        "display_minor": account.get("display_minor"),
+        "fx_incomplete": account.get("fx_incomplete"),
+    }
+
+
+async def list_assets_impl(client: TimiaHttpClient) -> dict[str, Any]:
+    data = await client.request("GET", "/views/me/assets")
+    parties = []
+    for party in data.get("parties") or []:
+        parties.append(
+            {
+                "id": party.get("id"),
+                "code": party.get("code"),
+                "name": party.get("name"),
+                "institution_kind": party.get("institution_kind"),
+                "display_minor": party.get("display_minor"),
+                "accounts": [
+                    _trim_account_node(account) for account in party.get("accounts") or []
+                ],
+            }
+        )
+    summary = data.get("summary") or {}
+    return {
+        "summary": {
+            key: summary[key]
+            for key in (
+                "display_currency",
+                "total_assets_minor",
+                "total_liabilities_minor",
+                "net_worth_minor",
+                "fx_incomplete",
+            )
+            if key in summary
+        },
+        "parties": parties,
+        "rates": [
+            {
+                "currency": row.get("currency"),
+                "cny_per_unit": row.get("cny_per_unit"),
+            }
+            for row in data.get("rates") or []
+        ],
+    }
+
+
+async def get_stock_account_impl(
+    client: TimiaHttpClient,
+    account_id: str,
+    start: str,
+    end: str,
+    timezone: str | None = None,
+) -> dict[str, Any]:
+    data = await client.request(
+        "GET",
+        f"/views/me/assets/accounts/{account_id}/stocks",
+        params={
+            "start": start,
+            "end": end,
+            "timezone": timezone or client._settings.default_timezone,
+        },
+    )
+    account = data.get("account") or {}
+    positions = []
+    for row in data.get("positions") or []:
+        positions.append(
+            {
+                key: row[key]
+                for key in (
+                    "id",
+                    "symbol",
+                    "name",
+                    "market",
+                    "currency",
+                    "shares",
+                    "cost_price_minor",
+                    "market_price_minor",
+                    "market_value_minor",
+                    "recorded_at",
+                )
+                if key in row
+            }
+        )
+    return {
+        "account": {
+            "id": account.get("id"),
+            "name": account.get("name"),
+            "code": account.get("code"),
+        },
+        "flow": data.get("flow") or {},
+        "positions": positions,
+        "series_points": len(data.get("series") or []),
+    }
+
+
+async def get_bank_account_impl(
+    client: TimiaHttpClient,
+    account_id: str,
+    start: str,
+    end: str,
+    timezone: str | None = None,
+    product_id: str | None = None,
+) -> dict[str, Any]:
+    params: dict[str, Any] = {
+        "start": start,
+        "end": end,
+        "timezone": timezone or client._settings.default_timezone,
+    }
+    if product_id is not None:
+        params["product_id"] = product_id
+    data = await client.request(
+        "GET",
+        f"/views/me/assets/accounts/{account_id}/bank",
+        params=params,
+    )
+    account = data.get("account") or {}
+    products = []
+    for row in data.get("products") or []:
+        products.append(
+            {
+                key: row[key]
+                for key in (
+                    "id",
+                    "name",
+                    "product_kind",
+                    "currency",
+                    "balance_minor",
+                    "value_minor",
+                    "cost_minor",
+                )
+                if key in row
+            }
+        )
+    return {
+        "account": {
+            "id": account.get("id"),
+            "name": account.get("name"),
+            "code": account.get("code"),
+            "account_kind": account.get("account_kind"),
+        },
+        "summary": data.get("summary") or {},
+        "products": products,
+    }
+
+
 async def get_stock_day_snapshot_impl(
     client: TimiaHttpClient,
     account_id: str,

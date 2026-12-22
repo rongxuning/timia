@@ -1,11 +1,11 @@
 ---
 name: using-timia-mcp
-description: Use when calling Timia MCP tools, connecting to timia-mcp or https://timia.online/mcp, managing the user's schedule, tasks, workspaces, comments, overdue items, or natural-language task drafts via PAT.
+description: Use when calling Timia MCP tools, connecting to timia or https://timia.online/mcp, managing the user's schedule, tasks, workspaces, comments, overdue items, or natural-language task drafts via PAT.
 ---
 
 # Using Timia MCP
 
-Cursor 里 MCP 服务器名是 **`timia-mcp`**（不是 `timia-prod` / `timia`）。先 `GetDynamicTools` 再调 tool。持仓截图导入见 `timia-stock-import`。
+Cursor 里 MCP 服务器名是 **`timia`**（本机配置键；不要再用 `timia-prod`）。先 `GetDynamicTools` 再调 tool。持仓截图导入见 `timia-stock-import`。
 
 ## Session start
 
@@ -49,4 +49,4 @@ Cursor 里 MCP 服务器名是 **`timia-mcp`**（不是 `timia-prod` / `timia`�
 ## 不要做
 
 - 不要调用删除 workspace/project、清健康数据、HealthKit sync（P0 未注册）
-- 不要把便签/规划/健康当已有 MCP tools（尚未交付）
+- 便签/规划要 `TIMIA_TOOL_PROFILE=p1` 或 `full`；健康只读要 `full`。生产默认 `full`

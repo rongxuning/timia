@@ -7,8 +7,11 @@ from timia_mcp.config import Settings
 from timia_mcp.http_client import TimiaHttpClient
 from timia_mcp.profiles import is_tool_enabled
 from timia_mcp.tools.assets import (
+    get_bank_account_impl,
+    get_stock_account_impl,
     get_stock_day_snapshot_impl,
     import_stock_positions_impl,
+    list_assets_impl,
     upsert_asset_fx_rate_impl,
 )
 from timia_mcp.tools.comments import add_comment_impl, list_comments_impl
@@ -21,6 +24,7 @@ from timia_mcp.tools.health import (
 from timia_mcp.tools.items import (
     complete_item_impl,
     create_item_impl,
+    get_item_detail_impl,
     get_item_impl,
     list_items_impl,
     parse_natural_language_impl,
@@ -30,31 +34,53 @@ from timia_mcp.tools.notes import (
     ai_parse_sticky_note_impl,
     convert_sticky_note_impl,
     create_sticky_note_impl,
+    get_sticky_note_impl,
+    list_sticky_note_parses_impl,
     list_sticky_notes_impl,
+    update_sticky_note_impl,
 )
 from timia_mcp.tools.plans import (
+    apply_plan_impl,
+    cancel_plan_subscription_impl,
+    confirm_plan_run_impl,
     get_plan_impl,
     import_plan_period_impl,
+    list_imported_plans_impl,
     list_plan_notifications_impl,
+    list_subscribed_plans_impl,
+    mark_plan_notification_read_impl,
+    preview_plan_period_impl,
     search_plans_impl,
+    skip_plan_run_impl,
     subscribe_plan_impl,
 )
-from timia_mcp.tools.profile import whoami_impl
+from timia_mcp.tools.profile import get_analytics_impl, update_profile_impl, whoami_impl
 from timia_mcp.tools.prompts import register_prompts
 from timia_mcp.tools.resources import register_resources
 from timia_mcp.tools.schedule import (
     get_schedule_dashboard_impl,
     get_schedule_impl,
+    get_schedule_map_impl,
+    get_schedule_swimlane_impl,
+    list_future_impl,
     list_overdue_impl,
     list_priority_impl,
     list_undated_impl,
 )
 from timia_mcp.tools.workspace import (
+    create_project_impl,
+    create_workspace_impl,
     get_activity_impl,
     get_project_dashboard_impl,
     get_workspace_dashboard_impl,
+    list_project_members_impl,
     list_projects_impl,
+    list_workspace_members_impl,
     list_workspaces_impl,
+    set_project_favorite_impl,
+    set_workspace_favorite_impl,
+    update_project_impl,
+    update_workspace_impl,
 )
 
 try:
@@ -88,6 +114,35 @@ def register_all(mcp: _MCPApp, ctx: ToolContext) -> None:
         )
         async def whoami() -> str:
             return await run("whoami", whoami_impl)
+
+    if is_tool_enabled(settings.tool_profile, "update_profile"):
+
+        @mcp.tool(
+            name="update_profile",
+            description=(
+                "Update the current user's calendar preferences: week_starts_on "
+                "(1 Monday, 6 Saturday, 7 Sunday) and show_lunar_calendar."
+            ),
+        )
+        async def update_profile(
+            week_starts_on: int | None = None,
+            show_lunar_calendar: bool | None = None,
+        ) -> str:
+            return await run(
+                "update_profile",
+                update_profile_impl,
+                week_starts_on=week_starts_on,
+                show_lunar_calendar=show_lunar_calendar,
+            )
+
+    if is_tool_enabled(settings.tool_profile, "get_analytics"):
+
+        @mcp.tool(
+            name="get_analytics",
+            description="Return the personal analytics summary shown on the web analytics page.",
+        )
+        async def get_analytics() -> str:
+            return await run("get_analytics", get_analytics_impl)
 
     if is_tool_enabled(settings.tool_profile, "list_workspaces"):
 
@@ -152,13 +207,157 @@ def register_all(mcp: _MCPApp, ctx: ToolContext) -> None:
                 limit=limit,
             )
 
+    if is_tool_enabled(settings.tool_profile, "create_workspace"):
+
+        @mcp.tool(
+            name="create_workspace",
+            description="Create a workspace owned by the current user.",
+        )
+        async def create_workspace(
+            name: str,
+            description: str | None = None,
+            color: str | None = None,
+        ) -> str:
+            return await run(
+                "create_workspace",
+                create_workspace_impl,
+                name=name,
+                description=description,
+                color=color,
+            )
+
+    if is_tool_enabled(settings.tool_profile, "update_workspace"):
+
+        @mcp.tool(
+            name="update_workspace",
+            description="Update a workspace name, description, or color (owner only).",
+        )
+        async def update_workspace(
+            workspace_id: str,
+            name: str | None = None,
+            description: str | None = None,
+            color: str | None = None,
+        ) -> str:
+            return await run(
+                "update_workspace",
+                update_workspace_impl,
+                workspace_id=workspace_id,
+                name=name,
+                description=description,
+                color=color,
+            )
+
+    if is_tool_enabled(settings.tool_profile, "set_workspace_favorite"):
+
+        @mcp.tool(
+            name="set_workspace_favorite",
+            description="Mark or unmark a workspace as favorite for the current user.",
+        )
+        async def set_workspace_favorite(workspace_id: str, is_favorite: bool) -> str:
+            return await run(
+                "set_workspace_favorite",
+                set_workspace_favorite_impl,
+                workspace_id=workspace_id,
+                is_favorite=is_favorite,
+            )
+
+    if is_tool_enabled(settings.tool_profile, "create_project"):
+
+        @mcp.tool(
+            name="create_project",
+            description="Create a project in a workspace (workspace owner only).",
+        )
+        async def create_project(
+            workspace_id: str,
+            name: str,
+            description: str | None = None,
+            color: str | None = None,
+        ) -> str:
+            return await run(
+                "create_project",
+                create_project_impl,
+                workspace_id=workspace_id,
+                name=name,
+                description=description,
+                color=color,
+            )
+
+    if is_tool_enabled(settings.tool_profile, "update_project"):
+
+        @mcp.tool(
+            name="update_project",
+            description="Update a project name, description, color, or archived flag.",
+        )
+        async def update_project(
+            workspace_id: str,
+            project_id: str,
+            name: str | None = None,
+            description: str | None = None,
+            color: str | None = None,
+            archived: bool | None = None,
+        ) -> str:
+            return await run(
+                "update_project",
+                update_project_impl,
+                workspace_id=workspace_id,
+                project_id=project_id,
+                name=name,
+                description=description,
+                color=color,
+                archived=archived,
+            )
+
+    if is_tool_enabled(settings.tool_profile, "set_project_favorite"):
+
+        @mcp.tool(
+            name="set_project_favorite",
+            description="Mark or unmark a project as favorite for the current user.",
+        )
+        async def set_project_favorite(
+            workspace_id: str, project_id: str, is_favorite: bool
+        ) -> str:
+            return await run(
+                "set_project_favorite",
+                set_project_favorite_impl,
+                workspace_id=workspace_id,
+                project_id=project_id,
+                is_favorite=is_favorite,
+            )
+
+    if is_tool_enabled(settings.tool_profile, "list_workspace_members"):
+
+        @mcp.tool(
+            name="list_workspace_members",
+            description="List members of a workspace (user_id, display_name, role, status).",
+        )
+        async def list_workspace_members(workspace_id: str) -> str:
+            return await run(
+                "list_workspace_members",
+                list_workspace_members_impl,
+                workspace_id=workspace_id,
+            )
+
+    if is_tool_enabled(settings.tool_profile, "list_project_members"):
+
+        @mcp.tool(
+            name="list_project_members",
+            description="List members of a project (user_id, display_name, role, status).",
+        )
+        async def list_project_members(workspace_id: str, project_id: str) -> str:
+            return await run(
+                "list_project_members",
+                list_project_members_impl,
+                workspace_id=workspace_id,
+                project_id=project_id,
+            )
+
     if is_tool_enabled(settings.tool_profile, "get_schedule"):
 
         @mcp.tool(
             name="get_schedule",
             description=(
-                "Return trimmed calendar task items for the given view "
-                "(day, week, month; default week)."
+                "Return trimmed calendar task items for day/week/month "
+                "(default week), or year heatmap month summaries when view=year."
             ),
         )
         async def get_schedule(
@@ -248,6 +447,81 @@ def register_all(mcp: _MCPApp, ctx: ToolContext) -> None:
                 project_id=project_id,
             )
 
+    if is_tool_enabled(settings.tool_profile, "list_future"):
+
+        @mcp.tool(
+            name="list_future",
+            description="List upcoming schedule items after today.",
+        )
+        async def list_future(
+            scope: str = "me",
+            workspace_id: str | None = None,
+            project_id: str | None = None,
+            timezone: str | None = None,
+            limit: int = 10,
+            offset: int = 0,
+        ) -> str:
+            return await run(
+                "list_future",
+                list_future_impl,
+                scope=scope,
+                workspace_id=workspace_id,
+                project_id=project_id,
+                timezone=timezone or settings.default_timezone,
+                limit=limit,
+                offset=offset,
+            )
+
+    if is_tool_enabled(settings.tool_profile, "get_schedule_map"):
+
+        @mcp.tool(
+            name="get_schedule_map",
+            description="List schedule items that have map coordinates.",
+        )
+        async def get_schedule_map(
+            workspace_id: str | None = None,
+            project_id: str | None = None,
+            status: list[str] | None = None,
+            limit: int = 500,
+        ) -> str:
+            return await run(
+                "get_schedule_map",
+                get_schedule_map_impl,
+                workspace_id=workspace_id,
+                project_id=project_id,
+                status=status,
+                limit=limit,
+            )
+
+    if is_tool_enabled(settings.tool_profile, "get_schedule_swimlane"):
+
+        @mcp.tool(
+            name="get_schedule_swimlane",
+            description="Return schedule items grouped into swimlane columns by status.",
+        )
+        async def get_schedule_swimlane(
+            scope: str = "me",
+            workspace_id: str | None = None,
+            project_id: str | None = None,
+            status: str | None = None,
+            limit: int = 10,
+            offset: int = 0,
+            timezone: str | None = None,
+            anchor: str | None = None,
+        ) -> str:
+            return await run(
+                "get_schedule_swimlane",
+                get_schedule_swimlane_impl,
+                scope=scope,
+                workspace_id=workspace_id,
+                project_id=project_id,
+                status=status,
+                limit=limit,
+                offset=offset,
+                timezone=timezone or settings.default_timezone,
+                anchor=anchor,
+            )
+
     if is_tool_enabled(settings.tool_profile, "get_item"):
 
         @mcp.tool(
@@ -258,6 +532,23 @@ def register_all(mcp: _MCPApp, ctx: ToolContext) -> None:
             return await run(
                 "get_item",
                 get_item_impl,
+                workspace_id=workspace_id,
+                project_id=project_id,
+                item_id=item_id,
+            )
+
+    if is_tool_enabled(settings.tool_profile, "get_item_detail"):
+
+        @mcp.tool(
+            name="get_item_detail",
+            description=(
+                "Return a full item detail: body, people, location, version, and comments."
+            ),
+        )
+        async def get_item_detail(workspace_id: str, project_id: str, item_id: str) -> str:
+            return await run(
+                "get_item_detail",
+                get_item_detail_impl,
                 workspace_id=workspace_id,
                 project_id=project_id,
                 item_id=item_id,
@@ -436,6 +727,68 @@ def register_all(mcp: _MCPApp, ctx: ToolContext) -> None:
                 item_id=item_id,
             )
 
+    if is_tool_enabled(settings.tool_profile, "list_assets"):
+
+        @mcp.tool(
+            name="list_assets",
+            description=(
+                "Read the personal asset book: summary, institutions, and accounts. "
+                "Does not write balances."
+            ),
+        )
+        async def list_assets() -> str:
+            return await run("list_assets", list_assets_impl)
+
+    if is_tool_enabled(settings.tool_profile, "get_stock_account"):
+
+        @mcp.tool(
+            name="get_stock_account",
+            description=(
+                "Read one stock account's positions and flow for a date range "
+                "(YYYY-MM-DD start and end)."
+            ),
+        )
+        async def get_stock_account(
+            account_id: str,
+            start: str,
+            end: str,
+            timezone: str | None = None,
+        ) -> str:
+            return await run(
+                "get_stock_account",
+                get_stock_account_impl,
+                account_id=account_id,
+                start=start,
+                end=end,
+                timezone=timezone or settings.default_timezone,
+            )
+
+    if is_tool_enabled(settings.tool_profile, "get_bank_account"):
+
+        @mcp.tool(
+            name="get_bank_account",
+            description=(
+                "Read one bank account's products and summary for a date range "
+                "(YYYY-MM-DD start and end)."
+            ),
+        )
+        async def get_bank_account(
+            account_id: str,
+            start: str,
+            end: str,
+            timezone: str | None = None,
+            product_id: str | None = None,
+        ) -> str:
+            return await run(
+                "get_bank_account",
+                get_bank_account_impl,
+                account_id=account_id,
+                start=start,
+                end=end,
+                timezone=timezone or settings.default_timezone,
+                product_id=product_id,
+            )
+
     if is_tool_enabled(settings.tool_profile, "import_stock_positions"):
 
         @mcp.tool(
@@ -553,6 +906,15 @@ def register_all(mcp: _MCPApp, ctx: ToolContext) -> None:
                 include_archived=include_archived,
             )
 
+    if is_tool_enabled(settings.tool_profile, "get_sticky_note"):
+
+        @mcp.tool(
+            name="get_sticky_note",
+            description="Return one sticky note owned by the user.",
+        )
+        async def get_sticky_note(note_id: str) -> str:
+            return await run("get_sticky_note", get_sticky_note_impl, note_id=note_id)
+
     if is_tool_enabled(settings.tool_profile, "create_sticky_note"):
 
         @mcp.tool(
@@ -574,6 +936,25 @@ def register_all(mcp: _MCPApp, ctx: ToolContext) -> None:
                 auto_parse=auto_parse,
             )
 
+    if is_tool_enabled(settings.tool_profile, "update_sticky_note"):
+
+        @mcp.tool(
+            name="update_sticky_note",
+            description="Update a sticky note title or content (requires notes:write).",
+        )
+        async def update_sticky_note(
+            note_id: str,
+            title: str | None = None,
+            content: str | None = None,
+        ) -> str:
+            return await run(
+                "update_sticky_note",
+                update_sticky_note_impl,
+                note_id=note_id,
+                title=title,
+                content=content,
+            )
+
     if is_tool_enabled(settings.tool_profile, "ai_parse_sticky_note"):
 
         @mcp.tool(
@@ -586,6 +967,20 @@ def register_all(mcp: _MCPApp, ctx: ToolContext) -> None:
         async def ai_parse_sticky_note(note_id: str) -> str:
             return await run(
                 "ai_parse_sticky_note", ai_parse_sticky_note_impl, note_id=note_id
+            )
+
+    if is_tool_enabled(settings.tool_profile, "list_sticky_note_parses"):
+
+        @mcp.tool(
+            name="list_sticky_note_parses",
+            description="List AI parse drafts for a sticky note. Does not create a schedule item.",
+        )
+        async def list_sticky_note_parses(note_id: str, latest: bool = False) -> str:
+            return await run(
+                "list_sticky_note_parses",
+                list_sticky_note_parses_impl,
+                note_id=note_id,
+                latest=latest,
             )
 
     if is_tool_enabled(settings.tool_profile, "convert_sticky_note"):
@@ -645,6 +1040,64 @@ def register_all(mcp: _MCPApp, ctx: ToolContext) -> None:
         async def get_plan(plan_id: str) -> str:
             return await run("get_plan", get_plan_impl, plan_id=plan_id)
 
+    if is_tool_enabled(settings.tool_profile, "list_imported_plans"):
+
+        @mcp.tool(
+            name="list_imported_plans",
+            description="List plan templates the user has already imported.",
+        )
+        async def list_imported_plans(
+            q: str | None = None, limit: int = 20, offset: int = 0
+        ) -> str:
+            return await run(
+                "list_imported_plans",
+                list_imported_plans_impl,
+                q=q,
+                limit=limit,
+                offset=offset,
+            )
+
+    if is_tool_enabled(settings.tool_profile, "list_subscribed_plans"):
+
+        @mcp.tool(
+            name="list_subscribed_plans",
+            description="List the user's plan subscriptions.",
+        )
+        async def list_subscribed_plans(
+            q: str | None = None, limit: int = 20, offset: int = 0
+        ) -> str:
+            return await run(
+                "list_subscribed_plans",
+                list_subscribed_plans_impl,
+                q=q,
+                limit=limit,
+                offset=offset,
+            )
+
+    if is_tool_enabled(settings.tool_profile, "apply_plan"):
+
+        @mcp.tool(
+            name="apply_plan",
+            description=(
+                "Apply a plan-mode template for one period and create real tasks. "
+                "Requires plans:write, workspace_id, project_id, and period_start (YYYY-MM-DD)."
+            ),
+        )
+        async def apply_plan(
+            plan_id: str,
+            workspace_id: str,
+            project_id: str,
+            period_start: str,
+        ) -> str:
+            return await run(
+                "apply_plan",
+                apply_plan_impl,
+                plan_id=plan_id,
+                workspace_id=workspace_id,
+                project_id=project_id,
+                period_start=period_start,
+            )
+
     if is_tool_enabled(settings.tool_profile, "subscribe_plan"):
 
         @mcp.tool(
@@ -669,6 +1122,19 @@ def register_all(mcp: _MCPApp, ctx: ToolContext) -> None:
                 timezone=timezone or settings.default_timezone,
             )
 
+    if is_tool_enabled(settings.tool_profile, "preview_plan_period"):
+
+        @mcp.tool(
+            name="preview_plan_period",
+            description="Preview the current subscription period without creating tasks.",
+        )
+        async def preview_plan_period(subscription_id: str) -> str:
+            return await run(
+                "preview_plan_period",
+                preview_plan_period_impl,
+                subscription_id=subscription_id,
+            )
+
     if is_tool_enabled(settings.tool_profile, "import_plan_period"):
 
         @mcp.tool(
@@ -689,6 +1155,39 @@ def register_all(mcp: _MCPApp, ctx: ToolContext) -> None:
                 slot_ids=slot_ids,
             )
 
+    if is_tool_enabled(settings.tool_profile, "confirm_plan_run"):
+
+        @mcp.tool(
+            name="confirm_plan_run",
+            description=(
+                "Confirm a pending plan apply run and create real tasks. Requires plans:write."
+            ),
+        )
+        async def confirm_plan_run(run_id: str) -> str:
+            return await run("confirm_plan_run", confirm_plan_run_impl, run_id=run_id)
+
+    if is_tool_enabled(settings.tool_profile, "skip_plan_run"):
+
+        @mcp.tool(
+            name="skip_plan_run",
+            description="Skip a pending plan apply run without creating tasks.",
+        )
+        async def skip_plan_run(run_id: str) -> str:
+            return await run("skip_plan_run", skip_plan_run_impl, run_id=run_id)
+
+    if is_tool_enabled(settings.tool_profile, "cancel_plan_subscription"):
+
+        @mcp.tool(
+            name="cancel_plan_subscription",
+            description="Cancel a plan subscription. Does not delete already imported tasks.",
+        )
+        async def cancel_plan_subscription(subscription_id: str) -> str:
+            return await run(
+                "cancel_plan_subscription",
+                cancel_plan_subscription_impl,
+                subscription_id=subscription_id,
+            )
+
     if is_tool_enabled(settings.tool_profile, "list_plan_notifications"):
 
         @mcp.tool(
@@ -701,6 +1200,19 @@ def register_all(mcp: _MCPApp, ctx: ToolContext) -> None:
                 list_plan_notifications_impl,
                 limit=limit,
                 offset=offset,
+            )
+
+    if is_tool_enabled(settings.tool_profile, "mark_plan_notification_read"):
+
+        @mcp.tool(
+            name="mark_plan_notification_read",
+            description="Mark one plan notification as read.",
+        )
+        async def mark_plan_notification_read(notification_id: str) -> str:
+            return await run(
+                "mark_plan_notification_read",
+                mark_plan_notification_read_impl,
+                notification_id=notification_id,
             )
 
     if is_tool_enabled(settings.tool_profile, "get_health_summary"):

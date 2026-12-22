@@ -23,6 +23,11 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/timia_mcp"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"src/timia_mcp/assets/app-icon-64.png" = "timia_mcp/assets/app-icon-64.png"
+"src/timia_mcp/assets/app-icon-128.png" = "timia_mcp/assets/app-icon-128.png"
+"src/timia_mcp/assets/app-icon-256.png" = "timia_mcp/assets/app-icon-256.png"
+
 [tool.ruff]
 line-length = 100
 

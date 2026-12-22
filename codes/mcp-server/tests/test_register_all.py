@@ -1,5 +1,6 @@
+from timia_mcp.identity import MCP_SERVER_NAME
 from timia_mcp.profiles import FULL_TOOLS, P0_TOOLS, P1_TOOLS
-from timia_mcp.server import MCP_SERVER_NAME, build_mcp
+from timia_mcp.server import build_mcp
 from timia_mcp.tools import registered_tool_names
 
 _FORBIDDEN = {
@@ -10,10 +11,17 @@ _FORBIDDEN = {
 }
 
 
-def test_server_name_is_timia_mcp(settings, client):
+def test_server_name_is_timia(settings, client):
     mcp = build_mcp(settings, client)
-    assert MCP_SERVER_NAME == "timia-mcp"
-    assert mcp.name == "timia-mcp"
+    assert MCP_SERVER_NAME == "timia"
+    assert mcp.name == "timia"
+    icons = getattr(mcp, "icons", None)
+    if icons is None:
+        icons = getattr(getattr(mcp, "_mcp_server", None), "icons", None)
+    assert icons
+    mime = getattr(icons[0], "mime_type", None) or getattr(icons[0], "mimeType", None)
+    assert mime == "image/png"
+    assert str(icons[0].src).startswith("data:image/png;base64,")
 
 
 def test_p0_registered_tools_match_p0_set(settings, client):

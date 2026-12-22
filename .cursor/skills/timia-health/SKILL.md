@@ -13,7 +13,7 @@ description: Use when changing HealthKit sync, health samples/workouts/metrics, 
 |----|------|
 | iOS | HealthKit 授权 + 逐条同步（前台/后台）`POST /health/sync/*` |
 | Web | 只读 `/views/me/health`、cards、workouts；不做授权 |
-| MCP | **禁止** sync / `DELETE /health/data`；只读 views 属 P2 未交付 |
+| MCP | **禁止** sync / `DELETE /health/data`；只读 views 在 `TIMIA_TOOL_PROFILE=full` |
 
 幂等键：`(owner_user_id, hk_uuid)` unique。删除走 sync deletions + `deleted_at`。
 
