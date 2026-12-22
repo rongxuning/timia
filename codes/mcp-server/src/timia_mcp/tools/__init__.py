@@ -476,7 +476,10 @@ def register_all(mcp: _MCPApp, ctx: ToolContext) -> None:
 
         @mcp.tool(
             name="get_schedule_map",
-            description="List schedule items that have map coordinates.",
+            description=(
+                "List schedule items that have map coordinates. "
+                "When project_id is set, workspace_id is required."
+            ),
         )
         async def get_schedule_map(
             workspace_id: str | None = None,

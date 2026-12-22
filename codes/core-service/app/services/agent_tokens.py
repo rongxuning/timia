@@ -14,6 +14,32 @@ from app.models._mixins import utcnow
 from app.models.user import User
 from app.schemas.agent_tokens import AgentTokenOut
 
+
+def _workspace_write_scope_for_path(path: str) -> str:
+    """Allow only workspace/project create, update, and favorite writes for PATs."""
+    parts = [part for part in path.split("/") if part]
+    if parts == ["workspaces"]:
+        return "workspace:write"
+    if len(parts) == 2 and parts[0] == "workspaces":
+        return "workspace:write"
+    if len(parts) == 3 and parts[0] == "workspaces" and parts[2] in {"favorite", "projects"}:
+        return "workspace:write"
+    if (
+        len(parts) == 4
+        and parts[0] == "workspaces"
+        and parts[2] == "projects"
+    ):
+        return "workspace:write"
+    if (
+        len(parts) == 5
+        and parts[0] == "workspaces"
+        and parts[2] == "projects"
+        and parts[4] == "favorite"
+    ):
+        return "workspace:write"
+    return "__deny__"
+
+
 PAT_PREFIX = "tm_pat_"
 DEFAULT_SCOPES: list[str] = [
     "profile:read",
@@ -85,7 +111,7 @@ def required_scope_for_request(method: str, path: str) -> str | None:
     if m in {"POST", "PATCH"} and (
         p == "/workspaces" or p.startswith("/workspaces/")
     ) and "/items" not in p:
-        return "workspace:write"
+        return _workspace_write_scope_for_path(p)
     if m == "GET" and (p.startswith("/views/schedule") or "/items" in p):
         return "schedule:read"
     if m in {"POST", "PATCH"} and (

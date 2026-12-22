@@ -1,31 +1,86 @@
 from __future__ import annotations
 
 from timia_mcp.auth import assert_writable
-from timia_mcp.http_client import TimiaHttpClient
+from timia_mcp.http_client import TimiaHttpClient, TimiaHttpError
+
+_WORKSPACE_KEYS = ("id", "name", "description", "color", "role", "is_favorite")
+_PROJECT_KEYS = (
+    "id",
+    "workspace_id",
+    "name",
+    "description",
+    "color",
+    "archived",
+    "is_favorite",
+    "can_manage",
+)
+
+
+def _trim_present(row: dict, keys: tuple[str, ...]) -> dict:
+    return {key: row[key] for key in keys if key in row}
 
 
 def _trim_workspace(row: dict) -> dict:
-    return {
-        "id": row["id"],
-        "name": row["name"],
-        "description": row.get("description"),
-        "color": row.get("color"),
-        "role": row.get("role"),
-        "is_favorite": row.get("is_favorite", False),
-    }
+    return _trim_present(row, _WORKSPACE_KEYS)
 
 
 def _trim_project(row: dict) -> dict:
-    return {
-        "id": row["id"],
-        "workspace_id": row.get("workspace_id"),
-        "name": row["name"],
-        "description": row.get("description"),
-        "color": row.get("color"),
-        "archived": row.get("archived", False),
-        "is_favorite": row.get("is_favorite", False),
-        "can_manage": row.get("can_manage", False),
-    }
+    return _trim_present(row, _PROJECT_KEYS)
+
+
+def _overlay_present(base: dict, source: dict, keys: tuple[str, ...]) -> dict:
+    out = dict(base)
+    for key in keys:
+        if key in source:
+            out[key] = source[key]
+    return out
+
+
+async def _workspace_membership_row(client: TimiaHttpClient, workspace_id: str) -> dict | None:
+    rows = await client.request("GET", "/workspaces")
+    if not isinstance(rows, list):
+        return None
+    return next((row for row in rows if row.get("id") == workspace_id), None)
+
+
+async def _project_list_row(
+    client: TimiaHttpClient, workspace_id: str, project_id: str
+) -> dict | None:
+    rows = await client.request("GET", f"/workspaces/{workspace_id}/projects")
+    if not isinstance(rows, list):
+        return None
+    return next((row for row in rows if row.get("id") == project_id), None)
+
+
+async def _trim_workspace_write(client: TimiaHttpClient, data: dict) -> dict:
+    out = _trim_workspace(data)
+    # Create/update responses default missing membership fields to null/false.
+    out.pop("role", None)
+    out.pop("is_favorite", None)
+    try:
+        listed = await _workspace_membership_row(client, data["id"])
+    except TimiaHttpError:
+        return out
+    if listed is None:
+        return out
+    return _overlay_present(out, listed, ("role", "is_favorite"))
+
+
+async def _trim_project_write(client: TimiaHttpClient, data: dict) -> dict:
+    out = _trim_project(data)
+    # Create/update responses default missing favorite to false.
+    out.pop("is_favorite", None)
+    workspace_id = data.get("workspace_id")
+    project_id = data.get("id")
+    if not workspace_id or not project_id:
+        return out
+    try:
+        listed = await _project_list_row(client, workspace_id, project_id)
+    except TimiaHttpError:
+        return out
+    if listed is None:
+        return out
+    return _overlay_present(out, listed, ("is_favorite",))
 
 
 def _trim_member(row: dict) -> dict:
@@ -94,7 +149,7 @@ async def create_workspace_impl(
     if color is not None:
         payload["color"] = color
     data = await client.request("POST", "/workspaces", json=payload)
-    return _trim_workspace(data)
+    return await _trim_workspace_write(client, data)
 
 
 async def update_workspace_impl(
@@ -113,7 +168,7 @@ async def update_workspace_impl(
     if color is not None:
         payload["color"] = color
     data = await client.request("PATCH", f"/workspaces/{workspace_id}", json=payload)
-    return _trim_workspace(data)
+    return await _trim_workspace_write(client, data)
 
 
 async def set_workspace_favorite_impl(
@@ -143,7 +198,7 @@ async def create_project_impl(
     data = await client.request(
         "POST", f"/workspaces/{workspace_id}/projects", json=payload
     )
-    return _trim_project(data)
+    return await _trim_project_write(client, data)
 
 
 async def update_project_impl(
@@ -170,7 +225,7 @@ async def update_project_impl(
         f"/workspaces/{workspace_id}/projects/{project_id}",
         json=payload,
     )
-    return _trim_project(data)
+    return await _trim_project_write(client, data)
 
 
 async def set_project_favorite_impl(
@@ -199,4 +254,3 @@ async def list_project_members_impl(
         "GET", f"/workspaces/{workspace_id}/projects/{project_id}/members"
     )
     return [_trim_member(row) for row in data]
-

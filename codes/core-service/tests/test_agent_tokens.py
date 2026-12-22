@@ -248,6 +248,58 @@ def test_audit_records_tool_call(client_and_user_headers):
         db.close()
 
 
+def test_default_pat_cannot_manage_members_or_transfer_project(
+    client_and_user_headers, workspace_project_ids
+):
+    client, headers = client_and_user_headers
+    ws, pj = workspace_project_ids
+    created = client.post(
+        "/auth/agent-tokens",
+        headers=headers,
+        json={"name": "default-write"},
+    )
+    assert created.status_code == 201
+    pat_headers = {"Authorization": f"Bearer {created.json()['token']}"}
+
+    add_member = client.post(
+        f"/workspaces/{ws}/members",
+        headers=pat_headers,
+        json={"email": "nobody@example.com", "role": "member"},
+    )
+    assert add_member.status_code == 403
+    assert add_member.json()["detail"] == "pat_path_not_allowed"
+
+    change_role = client.patch(
+        f"/workspaces/{ws}/members/{uuid.uuid4()}",
+        headers=pat_headers,
+        json={"role": "member"},
+    )
+    assert change_role.status_code == 403
+    assert change_role.json()["detail"] == "pat_path_not_allowed"
+
+    other_ws = client.post(
+        "/workspaces",
+        json={"name": "agent-token-ws-2", "color": "#CCDDEE"},
+        headers=headers,
+    )
+    assert other_ws.status_code == 201
+    transfer = client.patch(
+        f"/workspaces/{ws}/projects/{pj}",
+        headers=pat_headers,
+        json={"target_workspace_id": other_ws.json()["id"]},
+    )
+    assert transfer.status_code == 403
+    assert transfer.json()["detail"] == "pat_path_not_allowed"
+
+    rename = client.patch(
+        f"/workspaces/{ws}/projects/{pj}",
+        headers=pat_headers,
+        json={"name": "renamed-by-pat"},
+    )
+    assert rename.status_code == 200
+    assert rename.json()["name"] == "renamed-by-pat"
+
+
 def test_list_workspaces_includes_role(client_and_user_headers):
     client, headers = client_and_user_headers
     created = client.post(

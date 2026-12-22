@@ -34,6 +34,7 @@ _RUN_KEYS = (
     "project_id",
     "period_start",
 )
+_PENDING_RUN_KEYS = ("id", "period_start", "status", "template_version")
 
 
 def trim_plan_card(card: dict[str, Any]) -> dict[str, Any]:
@@ -51,6 +52,12 @@ def trim_apply_run(run: dict[str, Any] | None) -> dict[str, Any] | None:
     if not run:
         return None
     return {key: run[key] for key in _RUN_KEYS if key in run}
+
+
+def trim_pending_run(run: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not isinstance(run, dict):
+        return None
+    return {key: run[key] for key in _PENDING_RUN_KEYS if key in run}
 
 
 async def search_plans_impl(
@@ -83,6 +90,7 @@ async def get_plan_impl(client: TimiaHttpClient, plan_id: str) -> dict[str, Any]
         }
     else:
         out["my_subscription"] = None
+    out["pending_run"] = trim_pending_run(data.get("pending_run"))
     return out
 
 
@@ -153,21 +161,22 @@ async def list_subscribed_plans_impl(
     data = await client.request("GET", "/views/plans/subscribed", params=params)
     items = []
     for row in data.get("items") or []:
-        items.append(
-            {
-                key: row[key]
-                for key in (
-                    "id",
-                    "template_id",
-                    "title",
-                    "usage_kind",
-                    "period_kind",
-                    "workspace_id",
-                    "project_id",
-                )
-                if key in row
-            }
-        )
+        item = {
+            key: row[key]
+            for key in (
+                "id",
+                "template_id",
+                "title",
+                "usage_kind",
+                "period_kind",
+                "workspace_id",
+                "project_id",
+            )
+            if key in row
+        }
+        if "pending_run" in row:
+            item["pending_run"] = trim_pending_run(row.get("pending_run"))
+        items.append(item)
     return {"items": items}
 
 
@@ -239,8 +248,29 @@ async def list_plan_notifications_impl(
         params={"limit": limit, "offset": offset},
     )
     items = data.get("items") or []
-    keys = ("id", "kind", "template_id", "subscription_id", "read_at", "created_at")
-    return {
-        "items": [{key: row[key] for key in keys if key in row} for row in items],
+    keys = (
+        "id",
+        "kind",
+        "template_id",
+        "subscription_id",
+        "apply_run_id",
+        "read_at",
+        "created_at",
+    )
+    trimmed = []
+    for row in items:
+        item = {key: row[key] for key in keys if key in row}
+        if "pending_run" in row:
+            item["pending_run"] = trim_pending_run(row.get("pending_run"))
+        trimmed.append(item)
+    out: dict[str, Any] = {
+        "items": trimmed,
         "unread_count": data.get("unread_count", 0),
     }
+    if "pending_runs" in data:
+        out["pending_runs"] = [
+            trimmed_run
+            for run in data.get("pending_runs") or []
+            if (trimmed_run := trim_pending_run(run)) is not None
+        ]
+    return out

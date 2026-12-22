@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -450,6 +450,7 @@ def update_project(
     workspace_id: uuid.UUID,
     project_id: uuid.UUID,
     payload: ProjectUpdate,
+    request: Request,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -459,6 +460,8 @@ def update_project(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="not_found")
 
     fields_set = getattr(payload, "model_fields_set", getattr(payload, "__fields_set__", set()))
+    if "target_workspace_id" in fields_set and getattr(request.state, "agent_token_id", None):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="pat_path_not_allowed")
     transfer_target = parse_project_transfer_target(fields_set, payload)
 
     before = {"name": p.name, "description": p.description, "color": p.color, "archived": p.archived}

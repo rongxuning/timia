@@ -1,9 +1,12 @@
+import pytest
 import respx
 from httpx import Response
 
+from timia_mcp.http_client import TimiaHttpError
 from timia_mcp.tools.schedule import (
     get_schedule_dashboard_impl,
     get_schedule_impl,
+    get_schedule_map_impl,
     list_overdue_impl,
     list_priority_impl,
     list_undated_impl,
@@ -143,3 +146,36 @@ async def test_list_priority_trims_quadrants(client):
     assert len(out) == 1
     assert out[0]["id"] == "q1"
     assert set(out[0].keys()) <= TRIMMED_KEYS
+
+
+async def test_get_schedule_map_requires_workspace_for_project(client):
+    with pytest.raises(TimiaHttpError) as exc_info:
+        await get_schedule_map_impl(client, project_id="p1")
+    assert exc_info.value.status == 400
+    assert exc_info.value.detail == "project_id_requires_workspace_id"
+
+
+@respx.mock
+async def test_get_schedule_map_forwards_workspace_and_project(client):
+    route = respx.get("http://timia.test/views/schedule/map").mock(
+        return_value=Response(
+            200,
+            json={
+                "items": [
+                    {
+                        **_sample_item(),
+                        "location": "公园",
+                        "location_lat": 31.2,
+                        "location_lng": 121.5,
+                    }
+                ],
+                "total": 1,
+                "truncated": False,
+            },
+        )
+    )
+    out = await get_schedule_map_impl(client, workspace_id="ws1", project_id="p1")
+    params = route.calls.last.request.url.params
+    assert params["workspace_id"] == "ws1"
+    assert params["project_id"] == "p1"
+    assert out["items"][0]["location"] == "公园"
