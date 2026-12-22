@@ -29,6 +29,18 @@ private enum TaskEditorFocusField: Hashable {
     case comment
 }
 
+enum TaskEditorChange {
+    case saved(
+        ItemResponse,
+        workspaceId: String,
+        projectId: String,
+        assigneeUserId: String?,
+        participantUserIds: [String],
+        createdBy: UserBrief?
+    )
+    case deleted(String)
+}
+
 struct TaskEditorView: View {
     enum Mode: Equatable {
         case create
@@ -41,7 +53,18 @@ struct TaskEditorView: View {
     }
 
     let mode: Mode
+    let onItemChanged: ((TaskEditorChange) -> Void)?
     let onSaved: () -> Void
+
+    init(
+        mode: Mode,
+        onItemChanged: ((TaskEditorChange) -> Void)? = nil,
+        onSaved: @escaping () -> Void
+    ) {
+        self.mode = mode
+        self.onItemChanged = onItemChanged
+        self.onSaved = onSaved
+    }
 
     @EnvironmentObject private var session: AppSession
     @Environment(\.dismiss) private var dismiss
@@ -77,6 +100,7 @@ struct TaskEditorView: View {
     /// Project chosen from the voice draft. A later reload must not drop it.
     @State private var lockedParsedProjectId: String?
     @State private var creatorDisplayName = ""
+    @State private var createdBy: UserBrief?
     @State private var isCreatingWorkspace = false
     @State private var isCreatingProject = false
     @State private var errorMessage: String?
@@ -651,6 +675,7 @@ struct TaskEditorView: View {
             participantUserIds = Set((task.participants ?? []).map(\.id))
         }
         mergeMemberBriefs([task.assignee, task.createdBy].compactMap { $0 } + (task.participants ?? []))
+        createdBy = task.createdBy
         creatorDisplayName = task.createdBy?.displayName ?? ""
         if let date = Self.parse(task.startAt) { startDate = date }
         if let date = Self.parse(task.endAt) { endDate = date }
@@ -916,6 +941,9 @@ struct TaskEditorView: View {
                 participantUserIds = Set((detail.participants ?? []).map(\.id))
             }
             mergeMemberBriefs([detail.assignee, detail.createdBy].compactMap { $0 } + (detail.participants ?? []))
+            if let creator = detail.createdBy {
+                createdBy = creator
+            }
             creatorDisplayName = detail.createdBy?.displayName ?? creatorDisplayName
             await loadAttachments(
                 workspaceId: sourceWorkspaceId,
@@ -931,12 +959,14 @@ struct TaskEditorView: View {
     private func save() async {
         isSaving = true; errorMessage = nil
         do {
+            let saved: ItemResponse
             switch mode {
             case .create, .createOn, .createAt, .createIn, .naturalLanguage, .fromStickyNote:
                 let created = try await session.api.request(
                     "/workspaces/\(workspaceId)/projects/\(projectId)/items", method: "POST", body: payload(), response: ItemResponse.self
                 )
                 try await uploadPending(itemId: created.id)
+                saved = created
             case let .edit(task):
                 let ownershipChanged = workspaceId != task.workspaceId || projectId != task.projectId
                 let loc = place.itemLocationPayload
@@ -958,14 +988,28 @@ struct TaskEditorView: View {
                     targetProjectId: ownershipChanged ? projectId : nil,
                     repeatKind: repeatKind == "none" ? nil : repeatKind
                 )
-                _ = try await session.api.request(
+                let updated = try await session.api.request(
                     "/workspaces/\(task.workspaceId)/projects/\(task.projectId)/items/\(task.id)",
                     method: "PATCH",
                     body: update,
                     response: ItemResponse.self
                 )
                 try await uploadPending(itemId: task.id)
+                saved = updated
             }
+            onItemChanged?(
+                .saved(
+                    saved,
+                    workspaceId: workspaceId,
+                    projectId: projectId,
+                    assigneeUserId: assigneeUserId.nilIfBlank,
+                    participantUserIds: taskParticipantIdsForSave(
+                        selected: participantUserIds,
+                        assigneeUserId: assigneeUserId
+                    ),
+                    createdBy: createdBy
+                )
+            )
             onSaved()
             ScreenNotificationManager.shared.scheduleDidChange(api: session.api)
             dismiss()
@@ -1149,6 +1193,7 @@ struct TaskEditorView: View {
                 method: "DELETE",
                 response: EmptyResponse.self
             )
+            onItemChanged?(.deleted(task.id))
             onSaved()
             ScreenNotificationManager.shared.scheduleDidChange(api: session.api)
             dismiss()
