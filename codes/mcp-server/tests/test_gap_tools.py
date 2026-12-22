@@ -7,7 +7,12 @@ from timia_mcp.tools.notes import get_sticky_note_impl, update_sticky_note_impl
 from timia_mcp.tools.plans import apply_plan_impl
 from timia_mcp.tools.profile import update_profile_impl, whoami_impl
 from timia_mcp.tools.schedule import get_schedule_impl, list_future_impl
-from timia_mcp.tools.workspace import create_workspace_impl, list_workspace_members_impl
+from timia_mcp.tools.workspace import (
+    create_workspace_impl,
+    list_workspace_members_impl,
+    update_project_impl,
+    update_workspace_impl,
+)
 
 
 @respx.mock
@@ -130,9 +135,82 @@ async def test_create_workspace_posts_name(client):
             json={"id": "ws1", "name": "Home", "description": None, "color": "#FFFFFF"},
         )
     )
+    respx.get("http://timia.test/workspaces").mock(
+        return_value=Response(
+            200,
+            json=[{"id": "ws1", "name": "Home", "role": "owner", "is_favorite": False}],
+        )
+    )
     out = await create_workspace_impl(client, "Home")
     assert route.called
     assert out["id"] == "ws1"
+    assert out["role"] == "owner"
+    assert out["is_favorite"] is False
+
+
+@respx.mock
+async def test_update_workspace_keeps_favorite_from_list(client):
+    respx.patch("http://timia.test/workspaces/ws1").mock(
+        return_value=Response(
+            200,
+            json={
+                "id": "ws1",
+                "name": "Renamed",
+                "description": None,
+                "color": "#FFFFFF",
+                "role": None,
+                "is_favorite": False,
+            },
+        )
+    )
+    respx.get("http://timia.test/workspaces").mock(
+        return_value=Response(
+            200,
+            json=[{"id": "ws1", "name": "Renamed", "role": "owner", "is_favorite": True}],
+        )
+    )
+    out = await update_workspace_impl(client, "ws1", name="Renamed")
+    assert out["name"] == "Renamed"
+    assert out["role"] == "owner"
+    assert out["is_favorite"] is True
+
+
+@respx.mock
+async def test_update_project_keeps_favorite_from_list(client):
+    respx.patch("http://timia.test/workspaces/ws1/projects/p1").mock(
+        return_value=Response(
+            200,
+            json={
+                "id": "p1",
+                "workspace_id": "ws1",
+                "name": "Renamed",
+                "description": None,
+                "color": "#FFFFFF",
+                "archived": False,
+                "is_favorite": False,
+                "can_manage": True,
+            },
+        )
+    )
+    respx.get("http://timia.test/workspaces/ws1/projects").mock(
+        return_value=Response(
+            200,
+            json=[
+                {
+                    "id": "p1",
+                    "workspace_id": "ws1",
+                    "name": "Renamed",
+                    "archived": False,
+                    "is_favorite": True,
+                    "can_manage": True,
+                }
+            ],
+        )
+    )
+    out = await update_project_impl(client, "ws1", "p1", name="Renamed")
+    assert out["name"] == "Renamed"
+    assert out["is_favorite"] is True
+    assert out["can_manage"] is True
 
 
 @respx.mock

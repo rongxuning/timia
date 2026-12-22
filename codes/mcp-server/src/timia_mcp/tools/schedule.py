@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from timia_mcp.http_client import TimiaHttpClient
+from timia_mcp.http_client import TimiaHttpClient, TimiaHttpError
 
 _ITEM_KEYS = (
     "id",
@@ -170,6 +170,8 @@ async def get_schedule_map_impl(
     status: list[str] | None = None,
     limit: int = 500,
 ) -> dict[str, Any]:
+    if project_id is not None and workspace_id is None:
+        raise TimiaHttpError(400, "project_id_requires_workspace_id")
     params: dict[str, Any] = {"scope": "me", "limit": limit}
     if workspace_id is not None:
         params["workspace_id"] = workspace_id

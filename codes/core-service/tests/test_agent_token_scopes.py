@@ -21,7 +21,14 @@ from app.services.agent_tokens import required_scope_for_request
         ("PATCH", "/workspaces/w/favorite", "workspace:write"),
         ("POST", "/workspaces/w/projects", "workspace:write"),
         ("PATCH", "/workspaces/w/projects/p", "workspace:write"),
+        ("PATCH", "/workspaces/w/projects/p/favorite", "workspace:write"),
         ("GET", "/workspaces/w/members", "workspace:read"),
+        ("POST", "/workspaces/w/members", "__deny__"),
+        ("PATCH", "/workspaces/w/members/u", "__deny__"),
+        ("DELETE", "/workspaces/w/members/u", "__deny__"),
+        ("POST", "/workspaces/w/projects/p/members", "__deny__"),
+        ("PATCH", "/workspaces/w/projects/p/members/u", "__deny__"),
+        ("DELETE", "/workspaces/w/projects/p/members/u", "__deny__"),
         ("GET", "/views/schedule/calendar", "schedule:read"),
         ("GET", "/workspaces/w/projects/p/items", "schedule:read"),
         ("POST", "/workspaces/w/projects/p/items", "schedule:write"),
@@ -76,3 +83,6 @@ def test_unknown_path_returns_sentinel():
     assert required_scope_for_request("PATCH", "/asset-holdings/h1") == "__deny__"
     assert required_scope_for_request("DELETE", "/sticky-notes/n1") == "__deny__"
     assert required_scope_for_request("POST", "/plan-templates/t1/apply") == "plans:write"
+    assert required_scope_for_request("POST", "/workspaces/w/members") == "__deny__"
+    assert required_scope_for_request("PATCH", "/workspaces/w/members/u") == "__deny__"
+    assert required_scope_for_request("PATCH", "/workspaces/w/projects/p") == "workspace:write"

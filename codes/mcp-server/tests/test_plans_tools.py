@@ -10,6 +10,7 @@ from timia_mcp.tools.plans import (
     get_plan_impl,
     import_plan_period_impl,
     list_plan_notifications_impl,
+    list_subscribed_plans_impl,
     search_plans_impl,
     subscribe_plan_impl,
 )
@@ -79,6 +80,13 @@ async def test_get_plan_trims_slots(client):
                     "timezone": "Asia/Shanghai",
                     "workspace_name": "生活",
                 },
+                "pending_run": {
+                    "id": "run-pending",
+                    "period_start": "2026-09-21",
+                    "status": "pending",
+                    "template_version": 2,
+                    "extra": "drop",
+                },
             },
         )
     )
@@ -86,6 +94,8 @@ async def test_get_plan_trims_slots(client):
     assert out["slots"][0]["location"] == "公园"
     assert "body" not in out["slots"][0]
     assert "workspace_name" not in out["my_subscription"]
+    assert out["pending_run"]["id"] == "run-pending"
+    assert "extra" not in out["pending_run"]
 
 
 @respx.mock
@@ -172,15 +182,65 @@ async def test_list_plan_notifications(client):
                         "kind": "upcoming_period",
                         "template_id": "t1",
                         "subscription_id": "sub1",
+                        "apply_run_id": "run-pending",
                         "read_at": None,
                         "created_at": "2026-09-26T00:00:00Z",
                         "meta": {"x": 1},
+                        "pending_run": {
+                            "id": "run-pending",
+                            "period_start": "2026-09-21",
+                            "status": "pending",
+                            "template_version": 2,
+                        },
                     }
                 ],
                 "unread_count": 1,
+                "pending_runs": [
+                    {
+                        "id": "run-pending",
+                        "period_start": "2026-09-21",
+                        "status": "pending",
+                        "template_version": 2,
+                    }
+                ],
             },
         )
     )
     out = await list_plan_notifications_impl(client)
     assert out["unread_count"] == 1
     assert "meta" not in out["items"][0]
+    assert out["items"][0]["apply_run_id"] == "run-pending"
+    assert out["items"][0]["pending_run"]["id"] == "run-pending"
+    assert out["pending_runs"][0]["id"] == "run-pending"
+
+
+@respx.mock
+async def test_list_subscribed_plans_keeps_pending_run(client):
+    respx.get("http://timia.test/views/plans/subscribed").mock(
+        return_value=Response(
+            200,
+            json={
+                "items": [
+                    {
+                        "id": "sub1",
+                        "template_id": "t1",
+                        "title": "晨跑",
+                        "usage_kind": "subscription",
+                        "period_kind": "week",
+                        "workspace_id": "ws",
+                        "project_id": "pj",
+                        "workspace_name": "生活",
+                        "pending_run": {
+                            "id": "run-pending",
+                            "period_start": "2026-09-21",
+                            "status": "pending",
+                            "template_version": 2,
+                        },
+                    }
+                ]
+            },
+        )
+    )
+    out = await list_subscribed_plans_impl(client)
+    assert out["items"][0]["pending_run"]["id"] == "run-pending"
+    assert "workspace_name" not in out["items"][0]
