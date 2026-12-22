@@ -119,6 +119,20 @@ func homeWidgetDroppedAfterReload(dropped: Set<String>, newPageIDs: Set<String>)
     dropped.subtracting(newPageIDs)
 }
 
+/// IDs to remember after the app reloads only the first future/overdue page.
+/// A different people filter starts from that page alone.
+func homeWidgetIDsAfterFirstPageReload(
+    dropped: Set<String>,
+    pageIDs: [String],
+    sameFilter: Bool
+) -> (head: Set<String>, loaded: Set<String>, dropped: Set<String>) {
+    let next = Set(pageIDs)
+    let kept = sameFilter
+        ? homeWidgetDroppedAfterReload(dropped: dropped, newPageIDs: next)
+        : []
+    return (next, next, kept)
+}
+
 struct HomeWidgetPriorityShare: Equatable, Sendable {
     let band: SchedulePriorityBand
     let fraction: Double

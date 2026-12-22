@@ -424,7 +424,7 @@ struct ScheduleHomeView: View {
         }
         .sheet(item: $selectedTask) { task in
             NavigationStack {
-                TaskEditorView(mode: .edit(task)) {
+                TaskEditorView(mode: .edit(task), onItemChanged: applyHomeWidgetEditorChange) {
                     Task {
                         if contentMode == .map {
                             mapRefreshNonce += 1
@@ -436,14 +436,20 @@ struct ScheduleHomeView: View {
         }
         .sheet(item: $createSelection) { selection in
             NavigationStack {
-                TaskEditorView(mode: selection.hasExactTime ? .createAt(selection.date) : .createOn(selection.date)) {
+                TaskEditorView(
+                    mode: selection.hasExactTime ? .createAt(selection.date) : .createOn(selection.date),
+                    onItemChanged: applyHomeWidgetEditorChange
+                ) {
                     Task { await loadVisibleContent(force: true) }
                 }
             }
         }
         .sheet(item: $voiceParsedTask) { task in
             NavigationStack {
-                TaskEditorView(mode: .naturalLanguage(task.response, spokenText: task.spokenText)) {
+                TaskEditorView(
+                    mode: .naturalLanguage(task.response, spokenText: task.spokenText),
+                    onItemChanged: applyHomeWidgetEditorChange
+                ) {
                     voiceParsedTask = nil
                     Task { await loadVisibleContent(force: true) }
                 }
@@ -1226,7 +1232,8 @@ struct ScheduleHomeView: View {
     }
 
     private func rememberHomeWidgetFirstPage(futureIDs: [String], overdueIDs: [String], filter: String) {
-        if homeWidgetBucketFilter != filter {
+        let sameFilter = homeWidgetBucketFilter == filter
+        if !sameFilter {
             homeWidgetDroppedFutureIDs = []
             homeWidgetDroppedOverdueIDs = []
             homeWidgetFutureHeadIDs = []
@@ -1237,13 +1244,15 @@ struct ScheduleHomeView: View {
             head: &homeWidgetFutureHeadIDs,
             loaded: &homeWidgetLoadedFutureIDs,
             dropped: &homeWidgetDroppedFutureIDs,
-            page: futureIDs
+            page: futureIDs,
+            sameFilter: sameFilter
         )
         reconcileHomeWidgetHead(
             head: &homeWidgetOverdueHeadIDs,
             loaded: &homeWidgetLoadedOverdueIDs,
             dropped: &homeWidgetDroppedOverdueIDs,
-            page: overdueIDs
+            page: overdueIDs,
+            sameFilter: sameFilter
         )
     }
 
@@ -1251,12 +1260,62 @@ struct ScheduleHomeView: View {
         head: inout Set<String>,
         loaded: inout Set<String>,
         dropped: inout Set<String>,
-        page: [String]
+        page: [String],
+        sameFilter: Bool
     ) {
-        let next = Set(page)
-        dropped = homeWidgetDroppedAfterReload(dropped: dropped, newPageIDs: next)
-        head = next
-        loaded = next
+        let reconciled = homeWidgetIDsAfterFirstPageReload(
+            dropped: dropped,
+            pageIDs: page,
+            sameFilter: sameFilter
+        )
+        head = reconciled.head
+        loaded = reconciled.loaded
+        dropped = reconciled.dropped
+    }
+
+    /// Record the editor result before the following reload. The reload only
+    /// fetches the first page, so a row that left the bucket would otherwise
+    /// be kept as an unloaded tail item.
+    private func applyHomeWidgetEditorChange(_ change: TaskEditorChange) {
+        switch change {
+        case .deleted(let taskID):
+            removeHomeWidgetTodo(taskID)
+        case let .saved(response, workspaceId, projectId):
+            let task = scheduleTaskFromEditor(response, workspaceId: workspaceId, projectId: projectId)
+            noteHomeWidgetBucketMembership(task)
+            patchHomeWidgetTask(task)
+            WidgetCenter.shared.reloadTimelines(ofKind: HomeWidgetSnapshotStore.calendarKind)
+            WidgetCenter.shared.reloadTimelines(ofKind: HomeWidgetSnapshotStore.todoKind)
+        }
+    }
+
+    private func scheduleTaskFromEditor(
+        _ response: ItemResponse,
+        workspaceId: String,
+        projectId: String
+    ) -> ScheduleTask {
+        let fallback = selectedTask?.id == response.id ? selectedTask : nil
+        return ScheduleTask(
+            id: response.id,
+            title: response.title,
+            body: response.body,
+            color: response.color,
+            status: response.status,
+            priority: response.priority,
+            startAt: response.startAt,
+            endAt: response.endAt,
+            completedAt: response.completedAt,
+            details: response.details,
+            version: response.version,
+            createdBy: fallback?.createdBy,
+            assignee: fallback?.assignee,
+            participants: fallback?.participants,
+            location: response.location,
+            workspaceId: workspaceId,
+            workspaceName: fallback?.workspaceName ?? "",
+            projectId: projectId,
+            projectName: fallback?.projectName ?? ""
+        )
     }
 
     private func noteHomeWidgetBucketMembership(_ task: ScheduleTask) {

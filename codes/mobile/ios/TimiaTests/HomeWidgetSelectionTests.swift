@@ -154,6 +154,132 @@ final class HomeWidgetSelectionTests: XCTestCase {
         )
     }
 
+    func testEditorRemovalStaysOffTheWidgetAfterFirstPageReload() {
+        let existing = (0..<8).map { todo("f\($0)", status: "todo") }
+        var dropped = homeWidgetDroppedIDs(
+            [],
+            taskID: "f0",
+            wasInBucket: true,
+            stillInBucket: false
+        )
+        let page = ["f1", "f2", "f3", "f4", "f5"].map { todo($0, status: "todo") }
+        let reconciled = homeWidgetIDsAfterFirstPageReload(
+            dropped: dropped,
+            pageIDs: page.map(\.id),
+            sameFilter: true
+        )
+        dropped = reconciled.dropped
+        let restoredWithoutDrop = homeWidgetMergedBucket(
+            existing: existing,
+            loaded: page,
+            loadedIsComplete: false,
+            knownIDs: reconciled.loaded,
+            droppedIDs: []
+        )
+        let merged = homeWidgetMergedBucket(
+            existing: existing,
+            loaded: page,
+            loadedIsComplete: false,
+            knownIDs: reconciled.loaded,
+            droppedIDs: dropped
+        )
+        XCTAssertEqual(restoredWithoutDrop.map(\.id), ["f1", "f2", "f3", "f4", "f5", "f0", "f6", "f7"])
+        XCTAssertEqual(dropped, ["f0"])
+        XCTAssertEqual(merged.map(\.id), ["f1", "f2", "f3", "f4", "f5", "f6", "f7"])
+    }
+
+    func testEditorRemovalOfALaterRowStaysOffAfterReload() {
+        let existing = (0..<8).map { todo("f\($0)", status: "todo") }
+        let dropped = homeWidgetDroppedIDs(
+            [],
+            taskID: "f6",
+            wasInBucket: true,
+            stillInBucket: false
+        )
+        let page = (0..<5).map { todo("f\($0)", status: "todo") }
+        let reconciled = homeWidgetIDsAfterFirstPageReload(
+            dropped: dropped,
+            pageIDs: page.map(\.id),
+            sameFilter: true
+        )
+        let merged = homeWidgetMergedBucket(
+            existing: existing,
+            loaded: page,
+            loadedIsComplete: false,
+            knownIDs: reconciled.loaded,
+            droppedIDs: reconciled.dropped
+        )
+        XCTAssertEqual(merged.map(\.id), ["f0", "f1", "f2", "f3", "f4", "f5", "f7"])
+    }
+
+    func testReloadKeepsAFirstPageTaskThatOnlyMovedLater() {
+        let existing = (0..<8).map { todo("f\($0)", status: "todo") }
+        let page = ["f1", "f2", "f3", "f4", "f5"].map { todo($0, status: "todo") }
+        let reconciled = homeWidgetIDsAfterFirstPageReload(
+            dropped: [],
+            pageIDs: page.map(\.id),
+            sameFilter: true
+        )
+        let merged = homeWidgetMergedBucket(
+            existing: existing,
+            loaded: page,
+            loadedIsComplete: false,
+            knownIDs: reconciled.loaded,
+            droppedIDs: reconciled.dropped
+        )
+        XCTAssertTrue(reconciled.dropped.isEmpty)
+        XCTAssertEqual(merged.map(\.id), ["f1", "f2", "f3", "f4", "f5", "f0", "f6", "f7"])
+    }
+
+    func testUndoClearsTheDropBeforeTheReloadKeepsTheRow() {
+        var dropped = homeWidgetDroppedIDs(
+            [],
+            taskID: "f0",
+            wasInBucket: true,
+            stillInBucket: false
+        )
+        dropped = homeWidgetDroppedIDs(
+            dropped,
+            taskID: "f0",
+            wasInBucket: true,
+            stillInBucket: true
+        )
+        let page = (0..<5).map { todo("f\($0)", status: "todo") }
+        let reconciled = homeWidgetIDsAfterFirstPageReload(
+            dropped: dropped,
+            pageIDs: page.map(\.id),
+            sameFilter: true
+        )
+        let existing = (0..<8).map { todo("f\($0)", status: "todo") }
+        let merged = homeWidgetMergedBucket(
+            existing: existing,
+            loaded: page,
+            loadedIsComplete: false,
+            knownIDs: reconciled.loaded,
+            droppedIDs: reconciled.dropped
+        )
+        XCTAssertTrue(reconciled.dropped.isEmpty)
+        XCTAssertEqual(merged.map(\.id), existing.map(\.id))
+    }
+
+    func testPeopleFilterReloadDropsPreviousRemovalsAndUsesTheNewPage() {
+        let reconciled = homeWidgetIDsAfterFirstPageReload(
+            dropped: ["old0"],
+            pageIDs: ["new0", "new1"],
+            sameFilter: false
+        )
+        XCTAssertTrue(reconciled.dropped.isEmpty)
+        let merged = homeWidgetMergedBucket(
+            existing: (0..<8).map { todo("old\($0)", status: "todo") },
+            loaded: [todo("new0", status: "todo"), todo("new1", status: "todo")],
+            loadedIsComplete: false,
+            knownIDs: reconciled.loaded,
+            droppedIDs: reconciled.dropped,
+            sameFilter: false
+        )
+        XCTAssertEqual(merged.map(\.id), ["new0", "new1"])
+    }
+
     func testReloadDoesNotDropATaskThatOnlyLeftTheFirstPage() {
         XCTAssertEqual(
             homeWidgetDroppedAfterReload(dropped: ["done"], newPageIDs: ["f1", "f2"]),
