@@ -73,6 +73,21 @@ func homeWidgetVisibleTodos(
     return HomeWidgetTodoVisible(tasks: Array(tasks.prefix(visibleCount)), showsMore: true)
 }
 
+/// Keep a fuller widget bucket when the app has only loaded its first page.
+func homeWidgetMergedBucket(
+    existing: [HomeWidgetTodo],
+    loaded: [HomeWidgetTodo],
+    loadedIsComplete: Bool,
+    limit: Int = 20
+) -> [HomeWidgetTodo] {
+    if loadedIsComplete || existing.count <= loaded.count {
+        return Array(loaded.prefix(max(limit, 0)))
+    }
+    let loadedIDs = Set(loaded.map(\.id))
+    let merged = loaded + existing.filter { !loadedIDs.contains($0.id) }
+    return Array(merged.prefix(max(limit, 0)))
+}
+
 struct HomeWidgetPriorityShare: Equatable, Sendable {
     let band: SchedulePriorityBand
     let fraction: Double

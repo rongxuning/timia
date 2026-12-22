@@ -79,6 +79,28 @@ final class HomeWidgetSelectionTests: XCTestCase {
         XCTAssertTrue(hidden.showsMore)
     }
 
+    func testMergedBucketKeepsLaterWidgetRowsWhenAppPageIsPartial() {
+        let existing = (0..<8).map { todo("f\($0)", status: "todo") }
+        let loaded = [
+            todo("f0", status: "doing"),
+            todo("f1", status: "todo"),
+            todo("f2", status: "todo"),
+            todo("f3", status: "todo"),
+            todo("f4", status: "todo"),
+        ]
+        let merged = homeWidgetMergedBucket(
+            existing: existing,
+            loaded: loaded,
+            loadedIsComplete: false
+        )
+        XCTAssertEqual(merged.map(\.id), ["f0", "f1", "f2", "f3", "f4", "f5", "f6", "f7"])
+        XCTAssertEqual(merged.first?.status, "doing")
+        XCTAssertEqual(
+            homeWidgetMergedBucket(existing: existing, loaded: loaded, loadedIsComplete: true).map(\.id),
+            loaded.map(\.id)
+        )
+    }
+
     func testPrioritySharesFollowExistingBands() {
         let shares = homeWidgetPriorityShares(priorities: ["4", "2", "2", "1"])
         XCTAssertEqual(shares.map(\.band), [.high, .low, .other])

@@ -1086,8 +1086,7 @@ struct ScheduleHomeView: View {
             Task {
                 await loadTodo(force: true)
                 if let itemID {
-                    let pool = (todoColumns.values.flatMap { $0 }) + futureTasks + overdueTasks + undatedTasks
-                    selectedTask = pool.first { $0.id == itemID }
+                    selectedTask = await scheduleTaskForHomeWidgetLink(itemID)
                 }
             }
         }
@@ -1122,11 +1121,19 @@ struct ScheduleHomeView: View {
         snapshot.updatedAt = built.updatedAt
         snapshot.weekStartsOn = built.weekStartsOn
         snapshot.involvement = built.involvement
-        snapshot.future = built.future
-        snapshot.overdue = built.overdue
+        snapshot.future = homeWidgetMergedBucket(
+            existing: snapshot.future,
+            loaded: built.future,
+            loadedIsComplete: !futureHasMore
+        )
+        snapshot.overdue = homeWidgetMergedBucket(
+            existing: snapshot.overdue,
+            loaded: built.overdue,
+            loadedIsComplete: !overdueHasMore
+        )
         snapshot.undated = built.undated
-        snapshot.futureOverflow = built.futureOverflow
-        snapshot.overdueOverflow = built.overdueOverflow
+        snapshot.futureOverflow = max(futureTotal - snapshot.future.count, 0)
+        snapshot.overdueOverflow = max(overdueTotal - snapshot.overdue.count, 0)
         snapshot.undatedOverflow = built.undatedOverflow
         snapshot.lastError = nil
         saveAndReloadHomeWidgets(snapshot)
@@ -1550,6 +1557,47 @@ struct ScheduleHomeView: View {
             publishHomeWidgetTodos()
         } catch {
             showTip(error.localizedDescription)
+        }
+    }
+
+    private func scheduleTaskForHomeWidgetLink(_ itemID: String) async -> ScheduleTask? {
+        let pool = (todoColumns.values.flatMap { $0 }) + futureTasks + overdueTasks + undatedTasks
+        if let found = pool.first(where: { $0.id == itemID }) {
+            return found
+        }
+        guard let snapshot = HomeWidgetSnapshotStore.load(),
+              let row = (snapshot.today + snapshot.future + snapshot.overdue + snapshot.undatedTasks)
+                .first(where: { $0.id == itemID }) else {
+            return nil
+        }
+        do {
+            let response: ItemResponse = try await session.api.request(
+                "/workspaces/\(row.workspaceId)/projects/\(row.projectId)/items/\(row.id)",
+                response: ItemResponse.self
+            )
+            return ScheduleTask(
+                id: response.id,
+                title: response.title,
+                body: response.body,
+                color: response.color,
+                status: response.status,
+                priority: response.priority,
+                startAt: response.startAt,
+                endAt: response.endAt,
+                completedAt: response.completedAt,
+                details: response.details,
+                version: response.version,
+                createdBy: nil,
+                assignee: nil,
+                participants: nil,
+                location: response.location,
+                workspaceId: row.workspaceId,
+                workspaceName: "",
+                projectId: row.projectId,
+                projectName: ""
+            )
+        } catch {
+            return nil
         }
     }
 
