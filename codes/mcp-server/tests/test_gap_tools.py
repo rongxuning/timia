@@ -214,6 +214,58 @@ async def test_update_project_keeps_favorite_from_list(client):
 
 
 @respx.mock
+async def test_update_workspace_succeeds_when_list_reread_fails(client):
+    respx.patch("http://timia.test/workspaces/ws1").mock(
+        return_value=Response(
+            200,
+            json={
+                "id": "ws1",
+                "name": "Renamed",
+                "description": None,
+                "color": "#FFFFFF",
+                "role": None,
+                "is_favorite": False,
+            },
+        )
+    )
+    respx.get("http://timia.test/workspaces").mock(
+        return_value=Response(403, json={"detail": "insufficient_scope"})
+    )
+    out = await update_workspace_impl(client, "ws1", name="Renamed")
+    assert out["id"] == "ws1"
+    assert out["name"] == "Renamed"
+    assert "role" not in out
+    assert "is_favorite" not in out
+
+
+@respx.mock
+async def test_update_project_succeeds_when_list_reread_fails(client):
+    respx.patch("http://timia.test/workspaces/ws1/projects/p1").mock(
+        return_value=Response(
+            200,
+            json={
+                "id": "p1",
+                "workspace_id": "ws1",
+                "name": "Renamed",
+                "description": None,
+                "color": "#FFFFFF",
+                "archived": False,
+                "is_favorite": False,
+                "can_manage": True,
+            },
+        )
+    )
+    respx.get("http://timia.test/workspaces/ws1/projects").mock(
+        return_value=Response(403, json={"detail": "insufficient_scope"})
+    )
+    out = await update_project_impl(client, "ws1", "p1", name="Renamed")
+    assert out["id"] == "p1"
+    assert out["name"] == "Renamed"
+    assert out["can_manage"] is True
+    assert "is_favorite" not in out
+
+
+@respx.mock
 async def test_list_workspace_members_trims(client):
     respx.get("http://timia.test/workspaces/ws1/members").mock(
         return_value=Response(

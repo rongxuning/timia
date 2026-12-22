@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from timia_mcp.auth import assert_writable
-from timia_mcp.http_client import TimiaHttpClient
+from timia_mcp.http_client import TimiaHttpClient, TimiaHttpError
 
 _WORKSPACE_KEYS = ("id", "name", "description", "color", "role", "is_favorite")
 _PROJECT_KEYS = (
@@ -54,24 +54,31 @@ async def _project_list_row(
 
 async def _trim_workspace_write(client: TimiaHttpClient, data: dict) -> dict:
     out = _trim_workspace(data)
-    listed = await _workspace_membership_row(client, data["id"])
+    # Create/update responses default missing membership fields to null/false.
+    out.pop("role", None)
+    out.pop("is_favorite", None)
+    try:
+        listed = await _workspace_membership_row(client, data["id"])
+    except TimiaHttpError:
+        return out
     if listed is None:
-        out.pop("role", None)
-        out.pop("is_favorite", None)
         return out
     return _overlay_present(out, listed, ("role", "is_favorite"))
 
 
 async def _trim_project_write(client: TimiaHttpClient, data: dict) -> dict:
     out = _trim_project(data)
+    # Create/update responses default missing favorite to false.
+    out.pop("is_favorite", None)
     workspace_id = data.get("workspace_id")
     project_id = data.get("id")
     if not workspace_id or not project_id:
-        out.pop("is_favorite", None)
         return out
-    listed = await _project_list_row(client, workspace_id, project_id)
+    try:
+        listed = await _project_list_row(client, workspace_id, project_id)
+    except TimiaHttpError:
+        return out
     if listed is None:
-        out.pop("is_favorite", None)
         return out
     return _overlay_present(out, listed, ("is_favorite",))
 
