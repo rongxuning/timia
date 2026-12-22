@@ -20,10 +20,14 @@ private final class TimelineCompletionBox: @unchecked Sendable {
 
 struct HomeWidgetProvider: TimelineProvider {
     func placeholder(in context: Context) -> HomeWidgetEntry {
-        HomeWidgetEntry(date: Date(), snapshot: .signedOutPlaceholder)
+        HomeWidgetEntry(date: Date(), snapshot: .previewPlaceholder)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (HomeWidgetEntry) -> Void) {
+        if context.isPreview {
+            completion(HomeWidgetEntry(date: Date(), snapshot: .previewPlaceholder))
+            return
+        }
         completion(
             HomeWidgetEntry(
                 date: Date(),

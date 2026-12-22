@@ -16,8 +16,13 @@ enum HomeWidgetAPI {
             )
             HomeWidgetSnapshotStore.save(snapshot)
             return snapshot
+        } catch APIError.unauthorized {
+            if let previous, previous.signedIn {
+                return previous
+            }
+            return .signedOutPlaceholder
         } catch {
-            if var previous {
+            if var previous, previous.signedIn {
                 previous.lastError = "暂时无法更新"
                 HomeWidgetSnapshotStore.save(previous)
                 return previous

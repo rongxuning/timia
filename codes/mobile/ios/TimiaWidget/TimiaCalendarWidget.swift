@@ -5,7 +5,7 @@ struct TimiaCalendarWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: HomeWidgetSnapshotStore.calendarKind, provider: HomeWidgetProvider()) { entry in
             TimiaCalendarWidgetView(entry: entry)
-                .containerBackground(for: .widget) { TimiaTheme.canvas }
+                .containerBackground(for: .widget) { Color(.systemBackground) }
         }
         .configurationDisplayName("月历")
         .description("查看当月日程。")
@@ -15,52 +15,54 @@ struct TimiaCalendarWidget: Widget {
 
 struct TimiaCalendarWidgetView: View {
     @Environment(\.widgetFamily) private var family
-    @Environment(\.colorScheme) private var colorScheme
     let entry: HomeWidgetEntry
 
     var body: some View {
-        if !entry.snapshot.signedIn {
-            signedOut
-        } else {
-            calendar
-        }
-    }
-
-    private var signedOut: some View {
-        Text("打开 Timia")
-            .font(.headline)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        calendar
             .widgetURL(URL(string: "timia://schedule/calendar"))
     }
 
     private var calendar: some View {
-        let chipLimit = family == .systemLarge ? 1 : 0
+        let parts = Calendar.current.dateComponents([.year, .month], from: entry.date)
+        let year = parts.year ?? entry.snapshot.year
+        let month = parts.month ?? entry.snapshot.month
+        let weekStartsOn = entry.snapshot.weekStartsOn
         let cells = homeWidgetMonthCells(
-            year: entry.snapshot.year,
-            month: entry.snapshot.month,
-            weekStartsOn: entry.snapshot.weekStartsOn,
+            year: year,
+            month: month,
+            weekStartsOn: weekStartsOn,
             tasksByDay: entry.snapshot.monthScheduleTasks(),
-            chipLimit: chipLimit
+            chipLimit: 0
         )
         let todayKey = calendarDayKey(entry.date)
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(String(format: "%d年%02d月", entry.snapshot.year, entry.snapshot.month))
-                .font(.caption.weight(.semibold))
+        let rows = stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<min($0 + 7, cells.count)]) }
+        return VStack(alignment: .leading, spacing: family == .systemLarge ? 6 : 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(monthTitle(year: year, month: month))
+                    .font(family == .systemLarge ? .title3.weight(.bold) : .headline.weight(.bold))
+                    .foregroundStyle(Color.red)
+                Spacer(minLength: 0)
+                if !entry.snapshot.signedIn {
+                    Text("登录后显示日程")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
             HStack(spacing: 0) {
-                ForEach(Array(weekdayHeaderLabels(weekStartsOn: entry.snapshot.weekStartsOn).enumerated()), id: \.offset) { _, label in
+                ForEach(Array(weekdayHeaderLabels(weekStartsOn: weekStartsOn).enumerated()), id: \.offset) { _, label in
                     Text(label)
-                        .font(.system(size: 9, weight: .medium))
+                        .font(.system(size: family == .systemLarge ? 11 : 9, weight: .medium))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
                 }
             }
-            let rows = stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<min($0 + 7, cells.count)]) }
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(alignment: .top, spacing: 1) {
+                HStack(alignment: .top, spacing: 0) {
                     ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                        dayCell(cell, todayKey: todayKey, chipLimit: chipLimit)
+                        dayCell(cell, todayKey: todayKey)
                     }
                 }
+                .frame(maxHeight: .infinity)
             }
             if let error = entry.snapshot.lastError {
                 Text(error)
@@ -71,42 +73,19 @@ struct TimiaCalendarWidgetView: View {
     }
 
     @ViewBuilder
-    private func dayCell(_ cell: HomeWidgetMonthCell, todayKey: String, chipLimit: Int) -> some View {
+    private func dayCell(_ cell: HomeWidgetMonthCell, todayKey: String) -> some View {
         let isToday = cell.dayKey == todayKey
-        let content = VStack(spacing: 1) {
+        let hasTasks = cell.dayKey.flatMap { entry.snapshot.monthTasksByDay[$0] }?.isEmpty == false
+        let content = VStack(spacing: 2) {
             if let dayNumber = cell.dayNumber {
                 Text("\(dayNumber)")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: family == .systemLarge ? 15 : 12, weight: isToday ? .bold : .regular))
                     .foregroundStyle(isToday ? Color.white : Color.primary)
-                    .frame(width: 16, height: 16)
-                    .background(isToday ? Color.primary.opacity(0.8) : .clear, in: Circle())
-                if chipLimit == 0, let key = cell.dayKey, !(entry.snapshot.monthTasksByDay[key] ?? []).isEmpty {
-                    Circle()
-                        .fill(TimiaTheme.primary)
-                        .frame(width: 4, height: 4)
-                }
-                if chipLimit > 0, let title = cell.chipTitle, let key = cell.dayKey {
-                    let priority = entry.snapshot.monthTasksByDay[key]?.first?.priority
-                    let palette = SchedulePriorityAccent.palette(
-                        for: priority,
-                        isDark: colorScheme == .dark,
-                        isCompleted: cell.isCompleted
-                    )
-                    Text(title)
-                        .font(.system(size: 8, weight: .medium))
-                        .strikethrough(cell.isCompleted)
-                        .foregroundStyle(Color(hex: palette.foreground))
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 1)
-                        .background(Color(hex: palette.background), in: RoundedRectangle(cornerRadius: 2))
-                    if cell.extraCount > 0 {
-                        Text("+\(cell.extraCount)")
-                            .font(.system(size: 8))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
+                    .frame(width: family == .systemLarge ? 24 : 18, height: family == .systemLarge ? 24 : 18)
+                    .background(isToday ? Color.red : .clear, in: Circle())
+                Circle()
+                    .fill(hasTasks ? Color.red.opacity(isToday ? 0.9 : 0.75) : .clear)
+                    .frame(width: 4, height: 4)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -116,5 +95,13 @@ struct TimiaCalendarWidgetView: View {
         } else {
             content
         }
+    }
+
+    private func monthTitle(year: Int, month: Int) -> String {
+        let currentYear = Calendar.current.component(.year, from: entry.date)
+        if year == currentYear {
+            return "\(month)月"
+        }
+        return "\(year)年\(month)月"
     }
 }
