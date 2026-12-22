@@ -30,4 +30,12 @@ final class HomeWidgetSnapshotTests: XCTestCase {
         HomeWidgetSnapshotStore.clear(directory: directory)
         XCTAssertNil(HomeWidgetSnapshotStore.load(directory: directory))
     }
+
+    func testPreviewPlaceholderContainsCalendarAndTodos() {
+        let preview = HomeWidgetSnapshot.previewPlaceholder
+        XCTAssertTrue(preview.signedIn)
+        XCTAssertFalse(preview.today.isEmpty)
+        XCTAssertFalse(preview.monthTasksByDay.isEmpty)
+        XCTAssertEqual(preview.month, Calendar.current.component(.month, from: Date()))
+    }
 }

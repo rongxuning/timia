@@ -71,6 +71,26 @@ enum SharedMobileSession {
         return copyString(account, accessGroup: nil)
     }
 
+    /// Shared-group blob used when the App Group container is unavailable.
+    static func readSharedData(_ account: String) -> Data? {
+        if let data = copyData(account, accessGroup: sharedAccessGroup()) {
+            return data
+        }
+        return copyData(account, accessGroup: nil)
+    }
+
+    static func writeSharedData(_ data: Data, account: String) {
+        if let group = sharedAccessGroup(), write(data, account: account, accessGroup: group) {
+            return
+        }
+        _ = write(data, account: account, accessGroup: nil)
+    }
+
+    static func deleteSharedData(_ account: String) {
+        delete(account, accessGroup: sharedAccessGroup())
+        delete(account, accessGroup: nil)
+    }
+
     static func writeString(_ value: String, account: String) throws {
         let data = Data(value.utf8)
         if let group = sharedAccessGroup(), write(data, account: account, accessGroup: group) {

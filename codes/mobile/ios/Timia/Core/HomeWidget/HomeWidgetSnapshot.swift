@@ -33,11 +33,50 @@ struct HomeWidgetSnapshot: Codable, Equatable, Sendable {
     var lastError: String?
 
     static var signedOutPlaceholder: HomeWidgetSnapshot {
+        placeholder(signedIn: false)
+    }
+
+    /// Widget gallery / lock-screen preview. Always signed-in sample content so the
+    /// home-screen chrome is never just an "open app" label.
+    static var previewPlaceholder: HomeWidgetSnapshot {
+        var snapshot = placeholder(signedIn: true)
+        let todayKey = calendarDayKey(Date())
+        snapshot.today = [
+            HomeWidgetTodo(
+                id: "preview-today",
+                title: "写周报",
+                status: "todo",
+                version: 1,
+                workspaceId: "preview",
+                projectId: "preview",
+                timeLabel: "09:00",
+                completedAt: nil
+            ),
+            HomeWidgetTodo(
+                id: "preview-doing",
+                title: "核对日程",
+                status: "doing",
+                version: 1,
+                workspaceId: "preview",
+                projectId: "preview",
+                timeLabel: "14:30",
+                completedAt: nil
+            ),
+        ]
+        snapshot.monthTasksByDay = [
+            todayKey: [
+                HomeWidgetMonthTask(id: "preview-today", title: "写周报", status: "todo", priority: nil)
+            ]
+        ]
+        return snapshot
+    }
+
+    private static func placeholder(signedIn: Bool) -> HomeWidgetSnapshot {
         let now = Date()
         let parts = Calendar.current.dateComponents([.year, .month], from: now)
         return HomeWidgetSnapshot(
             updatedAt: now,
-            signedIn: false,
+            signedIn: signedIn,
             weekStartsOn: 1,
             involvement: "any",
             year: parts.year ?? 2026,
@@ -93,37 +132,76 @@ enum HomeWidgetSnapshotStore {
     static let appGroupID = "group.online.timia.ios"
     static let snapshotFileName = "home-widget-snapshot.json"
     static let apiBaseURLKey = "homeWidget.apiBaseURL"
+    static let snapshotAccount = "home-widget-snapshot"
     static let calendarKind = "TimiaCalendarWidget"
     static let todoKind = "TimiaTodoWidget"
+    static let releaseAPIBaseURL = URL(string: "https://timia.online/core-service")!
 
     static func containerURL() -> URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID)
     }
 
     static func load(directory: URL? = nil) -> HomeWidgetSnapshot? {
-        guard let url = snapshotURL(directory: directory),
-              let data = try? Data(contentsOf: url) else { return nil }
+        if let directory {
+            return decodeSnapshot(fromFile: directory.appendingPathComponent(snapshotFileName))
+        }
+        if let url = snapshotURL(directory: nil),
+           let snapshot = decodeSnapshot(fromFile: url) {
+            return snapshot
+        }
+        guard let data = SharedMobileSession.readSharedData(snapshotAccount) else { return nil }
         return try? decoder.decode(HomeWidgetSnapshot.self, from: data)
     }
 
     static func save(_ snapshot: HomeWidgetSnapshot, directory: URL? = nil) {
-        guard let url = snapshotURL(directory: directory),
-              let data = try? encoder.encode(snapshot) else { return }
-        try? data.write(to: url, options: .atomic)
+        guard let data = try? encoder.encode(snapshot) else { return }
+        if let directory {
+            try? data.write(to: directory.appendingPathComponent(snapshotFileName), options: .atomic)
+            return
+        }
+        if let url = snapshotURL(directory: nil) {
+            try? data.write(to: url, options: .atomic)
+        }
+        SharedMobileSession.writeSharedData(data, account: snapshotAccount)
     }
 
     static func clear(directory: URL? = nil) {
-        guard let url = snapshotURL(directory: directory) else { return }
-        try? FileManager.default.removeItem(at: url)
+        if let directory {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(snapshotFileName))
+            return
+        }
+        if let url = snapshotURL(directory: nil) {
+            try? FileManager.default.removeItem(at: url)
+        }
+        SharedMobileSession.deleteSharedData(snapshotAccount)
     }
 
     static func saveAPIBaseURL(_ url: URL) {
         defaults()?.set(url.absoluteString, forKey: apiBaseURLKey)
+        SharedMobileSession.writeSharedData(Data(url.absoluteString.utf8), account: apiBaseURLKey)
     }
 
     static func apiBaseURL() -> URL? {
-        guard let raw = defaults()?.string(forKey: apiBaseURLKey) else { return nil }
-        return URL(string: raw)
+        if let raw = defaults()?.string(forKey: apiBaseURLKey), let url = URL(string: raw) {
+            return url
+        }
+        if let data = SharedMobileSession.readSharedData(apiBaseURLKey),
+           let raw = String(data: data, encoding: .utf8),
+           let url = URL(string: raw) {
+            return url
+        }
+        if let raw = Bundle.main.object(forInfoDictionaryKey: "TIMIA_API_BASE_URL") as? String,
+           !raw.isEmpty,
+           !raw.contains("$("),
+           let url = URL(string: raw) {
+            return url
+        }
+        return releaseAPIBaseURL
+    }
+
+    private static func decodeSnapshot(fromFile url: URL) -> HomeWidgetSnapshot? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? decoder.decode(HomeWidgetSnapshot.self, from: data)
     }
 
     private static func snapshotURL(directory: URL?) -> URL? {
