@@ -47,6 +47,69 @@ final class HomeWidgetSelectionTests: XCTestCase {
         XCTAssertEqual(homeWidgetPrefix(items, limit: 3).map(\.id), ["f0", "f1", "f2"])
     }
 
+    func testTodoOrderIsTodayThenOverdueFutureUndated() {
+        let ordered = homeWidgetOrderedTodos(
+            today: [
+                todo("done-1", status: "done"),
+                todo("todo-1", status: "todo"),
+                todo("doing-1", status: "doing"),
+            ],
+            overdue: [todo("overdue-1", status: "todo")],
+            future: [todo("future-1", status: "todo")],
+            undated: [todo("undated-1", status: "todo")]
+        )
+        XCTAssertEqual(
+            ordered.map(\.id),
+            ["todo-1", "doing-1", "done-1", "overdue-1", "future-1", "undated-1"]
+        )
+    }
+
+    func testVisibleTodosUseMoreWhenListDoesNotFit() {
+        let tasks = (0..<6).map { todo("t\($0)", status: "todo") }
+        let fitted = homeWidgetVisibleTodos(tasks, overflow: 0, rowBudget: 6)
+        XCTAssertEqual(fitted.tasks.map(\.id), tasks.map(\.id))
+        XCTAssertFalse(fitted.showsMore)
+
+        let clipped = homeWidgetVisibleTodos(tasks, overflow: 0, rowBudget: 4)
+        XCTAssertEqual(clipped.tasks.map(\.id), ["t0", "t1", "t2"])
+        XCTAssertTrue(clipped.showsMore)
+
+        let hidden = homeWidgetVisibleTodos(Array(tasks.prefix(3)), overflow: 2, rowBudget: 4)
+        XCTAssertEqual(hidden.tasks.map(\.id), ["t0", "t1", "t2"])
+        XCTAssertTrue(hidden.showsMore)
+    }
+
+    func testPrioritySharesFollowExistingBands() {
+        let shares = homeWidgetPriorityShares(priorities: ["4", "2", "2", "1"])
+        XCTAssertEqual(shares.map(\.band), [.high, .low, .other])
+        XCTAssertEqual(shares.map(\.fraction), [0.25, 0.5, 0.25])
+    }
+
+    func testDecember2026DropsEmptySixthWeek() {
+        let cells = homeWidgetMonthCells(
+            year: 2026,
+            month: 12,
+            weekStartsOn: 1,
+            tasksByDay: [:],
+            chipLimit: 0
+        )
+        XCTAssertEqual(cells.count, 42)
+        let rows = homeWidgetVisibleMonthRows(cells)
+        XCTAssertEqual(rows.count, 5)
+        XCTAssertEqual(rows.last?.compactMap(\.dayNumber), [28, 29, 30, 31])
+    }
+
+    func testAugust2026KeepsSixWeeks() {
+        let cells = homeWidgetMonthCells(
+            year: 2026,
+            month: 8,
+            weekStartsOn: 1,
+            tasksByDay: [:],
+            chipLimit: 0
+        )
+        XCTAssertEqual(homeWidgetVisibleMonthRows(cells).count, 6)
+    }
+
     func testToggleStatus() {
         XCTAssertEqual(nextHomeWidgetTodoStatus("todo"), "done")
         XCTAssertEqual(nextHomeWidgetTodoStatus("doing"), "done")
@@ -141,4 +204,17 @@ func homeWidgetTestTask(_ id: String, status: String, title: String = "任务") 
 
 private func task(_ id: String, status: String, title: String = "任务") -> ScheduleTask {
     homeWidgetTestTask(id, status: status, title: title)
+}
+
+private func todo(_ id: String, status: String) -> HomeWidgetTodo {
+    HomeWidgetTodo(
+        id: id,
+        title: id,
+        status: status,
+        version: 1,
+        workspaceId: "ws",
+        projectId: "pj",
+        timeLabel: "",
+        completedAt: nil
+    )
 }

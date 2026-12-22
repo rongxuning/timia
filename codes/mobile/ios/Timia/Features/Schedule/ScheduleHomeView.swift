@@ -1074,12 +1074,11 @@ struct ScheduleHomeView: View {
         session.pendingHomeWidgetLink = nil
         switch link {
         case .calendar(let dayKey):
+            resetMonthAnchor()
             contentMode = .calendar
+            range = .month
             if let dayKey, let date = ScheduleFormat.date(dayKey) {
                 selectedDate = date
-                range = .day
-            } else {
-                range = .month
             }
             Task { await loadCalendar() }
         case .todo(let itemID):
@@ -1103,7 +1102,10 @@ struct ScheduleHomeView: View {
             overdue: overdueTasks,
             weeks: [],
             weekStartsOn: user.weekStartsOn,
-            involvement: todoPeopleFilter.involvementQueryValue
+            involvement: todoPeopleFilter.involvementQueryValue,
+            undated: undatedTasks,
+            futureTotal: futureTotal,
+            overdueTotal: overdueTotal
         )
         let built = HomeWidgetSnapshotBuilder.make(
             columns: [:],
@@ -1111,7 +1113,10 @@ struct ScheduleHomeView: View {
             overdue: overdueTasks,
             weeks: [],
             weekStartsOn: user.weekStartsOn,
-            involvement: todoPeopleFilter.involvementQueryValue
+            involvement: todoPeopleFilter.involvementQueryValue,
+            undated: undatedTasks,
+            futureTotal: futureTotal,
+            overdueTotal: overdueTotal
         )
         snapshot.signedIn = true
         snapshot.updatedAt = built.updatedAt
@@ -1119,6 +1124,10 @@ struct ScheduleHomeView: View {
         snapshot.involvement = built.involvement
         snapshot.future = built.future
         snapshot.overdue = built.overdue
+        snapshot.undated = built.undated
+        snapshot.futureOverflow = built.futureOverflow
+        snapshot.overdueOverflow = built.overdueOverflow
+        snapshot.undatedOverflow = built.undatedOverflow
         snapshot.lastError = nil
         saveAndReloadHomeWidgets(snapshot)
     }
@@ -1135,6 +1144,9 @@ struct ScheduleHomeView: View {
         update(&snapshot.today)
         update(&snapshot.future)
         update(&snapshot.overdue)
+        var undatedRows = snapshot.undatedTasks
+        update(&undatedRows)
+        snapshot.undated = undatedRows
         for key in snapshot.monthTasksByDay.keys {
             guard var tasks = snapshot.monthTasksByDay[key],
                   let index = tasks.firstIndex(where: { $0.id == task.id }) else { continue }

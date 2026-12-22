@@ -30,7 +30,13 @@ struct HomeWidgetSnapshot: Codable, Equatable, Sendable {
     var todayOverflow: Int
     var future: [HomeWidgetTodo]
     var overdue: [HomeWidgetTodo]
+    var undated: [HomeWidgetTodo]?
+    var futureOverflow: Int?
+    var overdueOverflow: Int?
+    var undatedOverflow: Int?
     var lastError: String?
+
+    var undatedTasks: [HomeWidgetTodo] { undated ?? [] }
 
     static var signedOutPlaceholder: HomeWidgetSnapshot {
         placeholder(signedIn: false)
@@ -65,8 +71,33 @@ struct HomeWidgetSnapshot: Codable, Equatable, Sendable {
         ]
         snapshot.monthTasksByDay = [
             todayKey: [
-                HomeWidgetMonthTask(id: "preview-today", title: "写周报", status: "todo", priority: nil)
+                HomeWidgetMonthTask(id: "preview-today", title: "写周报", status: "todo", priority: "4"),
+                HomeWidgetMonthTask(id: "preview-doing", title: "核对日程", status: "doing", priority: "2"),
             ]
+        ]
+        snapshot.future = [
+            HomeWidgetTodo(
+                id: "preview-future",
+                title: "准备评审",
+                status: "todo",
+                version: 1,
+                workspaceId: "preview",
+                projectId: "preview",
+                timeLabel: "12月24日 10:00",
+                completedAt: nil
+            )
+        ]
+        snapshot.undated = [
+            HomeWidgetTodo(
+                id: "preview-undated",
+                title: "整理资料",
+                status: "todo",
+                version: 1,
+                workspaceId: "preview",
+                projectId: "preview",
+                timeLabel: "",
+                completedAt: nil
+            )
         ]
         return snapshot
     }
@@ -86,6 +117,10 @@ struct HomeWidgetSnapshot: Codable, Equatable, Sendable {
             todayOverflow: 0,
             future: [],
             overdue: [],
+            undated: [],
+            futureOverflow: 0,
+            overdueOverflow: 0,
+            undatedOverflow: 0,
             lastError: nil
         )
     }
@@ -235,6 +270,10 @@ enum HomeWidgetSnapshotBuilder {
         weekStartsOn: Int,
         involvement: String,
         totals: [String: Int] = [:],
+        undated: [ScheduleTask] = [],
+        futureTotal: Int? = nil,
+        overdueTotal: Int? = nil,
+        bucketLimit: Int = 20,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> HomeWidgetSnapshot {
@@ -245,6 +284,9 @@ enum HomeWidgetSnapshotBuilder {
                 HomeWidgetMonthTask(id: $0.id, title: $0.title, status: $0.status, priority: $0.priority)
             }
         }
+        let keptFuture = homeWidgetPrefix(future, limit: bucketLimit)
+        let keptOverdue = homeWidgetPrefix(overdue, limit: bucketLimit)
+        let keptUndated = homeWidgetPrefix(undated, limit: bucketLimit)
         return HomeWidgetSnapshot(
             updatedAt: now,
             signedIn: true,
@@ -255,8 +297,12 @@ enum HomeWidgetSnapshotBuilder {
             monthTasksByDay: monthTasks,
             today: today.tasks.map { todoRow($0, includeDate: false, calendar: calendar) },
             todayOverflow: today.overflow,
-            future: homeWidgetPrefix(future, limit: 3).map { todoRow($0, includeDate: true, calendar: calendar) },
-            overdue: homeWidgetPrefix(overdue, limit: 3).map { todoRow($0, includeDate: true, calendar: calendar) },
+            future: keptFuture.map { todoRow($0, includeDate: true, calendar: calendar) },
+            overdue: keptOverdue.map { todoRow($0, includeDate: true, calendar: calendar) },
+            undated: keptUndated.map { todoRow($0, includeDate: false, calendar: calendar) },
+            futureOverflow: max((futureTotal ?? future.count) - keptFuture.count, 0),
+            overdueOverflow: max((overdueTotal ?? overdue.count) - keptOverdue.count, 0),
+            undatedOverflow: max(undated.count - keptUndated.count, 0),
             lastError: nil
         )
     }

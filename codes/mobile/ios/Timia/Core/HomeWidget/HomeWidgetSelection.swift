@@ -33,6 +33,76 @@ func homeWidgetPrefix(_ tasks: [ScheduleTask], limit: Int) -> [ScheduleTask] {
     Array(tasks.prefix(max(limit, 0)))
 }
 
+/// Home-screen todo order: 未开始, 进行中, 已完成, 逾期, 未来, 待启动.
+func homeWidgetOrderedTodos(
+    today: [HomeWidgetTodo],
+    overdue: [HomeWidgetTodo],
+    future: [HomeWidgetTodo],
+    undated: [HomeWidgetTodo]
+) -> [HomeWidgetTodo] {
+    let todayTodo = today.filter { $0.status == "todo" }
+    let todayDoing = today.filter { $0.status == "doing" }
+    let todayDone = today.filter { $0.status == "done" }
+    let seen = Set((todayTodo + todayDoing + todayDone).map(\.id))
+    return todayTodo
+        + todayDoing
+        + todayDone
+        + overdue.filter { !seen.contains($0.id) }
+        + future.filter { !seen.contains($0.id) }
+        + undated.filter { !seen.contains($0.id) }
+}
+
+struct HomeWidgetTodoVisible: Equatable {
+    let tasks: [HomeWidgetTodo]
+    let showsMore: Bool
+}
+
+/// WidgetKit on iOS 17 cannot scroll. Keep `rowBudget` rows; if anything is hidden,
+/// the last row is the overflow affordance.
+func homeWidgetVisibleTodos(
+    _ tasks: [HomeWidgetTodo],
+    overflow: Int,
+    rowBudget: Int
+) -> HomeWidgetTodoVisible {
+    let budget = max(rowBudget, 0)
+    let hidden = max(overflow, 0)
+    if hidden == 0, tasks.count <= budget {
+        return HomeWidgetTodoVisible(tasks: tasks, showsMore: false)
+    }
+    let visibleCount = max(budget - 1, 0)
+    return HomeWidgetTodoVisible(tasks: Array(tasks.prefix(visibleCount)), showsMore: true)
+}
+
+struct HomeWidgetPriorityShare: Equatable, Sendable {
+    let band: SchedulePriorityBand
+    let fraction: Double
+}
+
+func homeWidgetPriorityShares(priorities: [String?]) -> [HomeWidgetPriorityShare] {
+    guard !priorities.isEmpty else { return [] }
+    var counts: [SchedulePriorityBand: Int] = [:]
+    for priority in priorities {
+        counts[SchedulePriorityAccent.band(for: priority), default: 0] += 1
+    }
+    let total = Double(priorities.count)
+    return SchedulePriorityBand.topToBottom.compactMap { band in
+        guard let count = counts[band], count > 0 else { return nil }
+        return HomeWidgetPriorityShare(band: band, fraction: Double(count) / total)
+    }
+}
+
+/// Drop trailing weeks that contain no in-month day so a 5-week month is not
+/// stretched by an empty sixth row.
+func homeWidgetVisibleMonthRows(_ cells: [HomeWidgetMonthCell]) -> [[HomeWidgetMonthCell]] {
+    var rows = stride(from: 0, to: cells.count, by: 7).map {
+        Array(cells[$0..<min($0 + 7, cells.count)])
+    }
+    while let last = rows.last, last.allSatisfy({ $0.dayNumber == nil }) {
+        rows.removeLast()
+    }
+    return rows
+}
+
 func nextHomeWidgetTodoStatus(_ status: String) -> String {
     status == "todo" || status == "doing" ? "done" : "todo"
 }
