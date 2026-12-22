@@ -7,7 +7,7 @@ description: Use when adding, changing, or registering Timia MCP tools in codes/
 
 MCP 是 **core-service 的薄适配器**：校验参数 → `Authorization: Bearer tm_pat_…` → REST → 裁剪 JSON。不直连 Postgres，不复制 RBAC，不在 MCP 进程里跑 LLM。
 
-服务器名常量：`MCP_SERVER_NAME = "timia-mcp"`（Cursor key 同名）。
+服务器名常量：`MCP_SERVER_NAME = "timia"`（Cursor key 同名）。图标走 initialize `serverInfo.icons`，不要在 `mcp.json` 里发明 icon 字段。
 
 ## 加 tool
 

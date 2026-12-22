@@ -123,6 +123,111 @@ async def import_plan_period_impl(
     return trimmed
 
 
+async def list_imported_plans_impl(
+    client: TimiaHttpClient,
+    q: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> dict[str, Any]:
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    if q is not None:
+        params["q"] = q
+    data = await client.request("GET", "/views/plans/imported", params=params)
+    items = []
+    for row in data.get("items") or []:
+        card = trim_plan_card(row)
+        card["my_import_count"] = row.get("my_import_count")
+        items.append(card)
+    return {"items": items}
+
+
+async def list_subscribed_plans_impl(
+    client: TimiaHttpClient,
+    q: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> dict[str, Any]:
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    if q is not None:
+        params["q"] = q
+    data = await client.request("GET", "/views/plans/subscribed", params=params)
+    items = []
+    for row in data.get("items") or []:
+        items.append(
+            {
+                key: row[key]
+                for key in (
+                    "id",
+                    "template_id",
+                    "title",
+                    "usage_kind",
+                    "period_kind",
+                    "workspace_id",
+                    "project_id",
+                )
+                if key in row
+            }
+        )
+    return {"items": items}
+
+
+async def apply_plan_impl(
+    client: TimiaHttpClient,
+    plan_id: str,
+    workspace_id: str,
+    project_id: str,
+    period_start: str,
+) -> dict[str, Any]:
+    assert_writable(client._settings)
+    data = await client.request(
+        "POST",
+        f"/plan-templates/{plan_id}/apply",
+        json={
+            "workspace_id": workspace_id,
+            "project_id": project_id,
+            "period_start": period_start,
+        },
+    )
+    return trim_apply_run(data) or {}
+
+
+async def preview_plan_period_impl(client: TimiaHttpClient, subscription_id: str) -> dict[str, Any]:
+    return await client.request(
+        "GET", f"/plan-subscriptions/{subscription_id}/current-period"
+    )
+
+
+async def confirm_plan_run_impl(client: TimiaHttpClient, run_id: str) -> dict[str, Any]:
+    assert_writable(client._settings)
+    data = await client.request("POST", f"/plan-apply-runs/{run_id}/confirm")
+    trimmed = trim_apply_run(data) or {}
+    if "template_updated" in data:
+        trimmed["template_updated"] = data.get("template_updated")
+    return trimmed
+
+
+async def skip_plan_run_impl(client: TimiaHttpClient, run_id: str) -> dict[str, Any]:
+    assert_writable(client._settings)
+    data = await client.request("POST", f"/plan-apply-runs/{run_id}/skip")
+    return trim_apply_run(data) or {}
+
+
+async def cancel_plan_subscription_impl(
+    client: TimiaHttpClient, subscription_id: str
+) -> dict[str, Any]:
+    assert_writable(client._settings)
+    await client.request("POST", f"/plan-subscriptions/{subscription_id}/cancel")
+    return {"ok": True, "subscription_id": subscription_id}
+
+
+async def mark_plan_notification_read_impl(
+    client: TimiaHttpClient, notification_id: str
+) -> dict[str, Any]:
+    assert_writable(client._settings)
+    await client.request("POST", f"/plan-notifications/{notification_id}/read")
+    return {"ok": True, "notification_id": notification_id}
+
+
 async def list_plan_notifications_impl(
     client: TimiaHttpClient,
     limit: int = 20,

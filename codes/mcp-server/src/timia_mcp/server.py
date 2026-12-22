@@ -10,6 +10,7 @@ from timia_mcp.audit import emit_audit
 from timia_mcp.config import Settings, load_settings
 from timia_mcp.errors import ReadonlyError, json_result, tool_error_from_http
 from timia_mcp.http_client import TimiaHttpClient, TimiaHttpError
+from timia_mcp.identity import MCP_SERVER_NAME, MCP_SERVER_TITLE, MCP_WEBSITE_URL, server_icons
 from timia_mcp.request_context import request_client
 from timia_mcp.tools import ToolContext, register_all
 
@@ -20,9 +21,6 @@ except ImportError:
 
 
 ToolImpl = Callable[..., Awaitable[Any]]
-
-# Cursor mcp.json key and FastMCP server name. Do not use "timia-prod" or "timia".
-MCP_SERVER_NAME = "timia-mcp"
 
 
 def _resolve_mcp_app() -> type[_MCPApp]:
@@ -63,7 +61,14 @@ async def _run_tool(
 
 
 def build_mcp(settings: Settings, client: TimiaHttpClient | None) -> _MCPApp:
-    mcp_app = _resolve_mcp_app()(MCP_SERVER_NAME)
+    kwargs: dict[str, Any] = {
+        "website_url": MCP_WEBSITE_URL,
+        "icons": server_icons() or None,
+    }
+    try:
+        mcp_app = _resolve_mcp_app()(MCP_SERVER_NAME, title=MCP_SERVER_TITLE, **kwargs)
+    except TypeError:
+        mcp_app = _resolve_mcp_app()(MCP_SERVER_NAME, **kwargs)
 
     async def run_tool(tool_name: str, impl: ToolImpl, *args: Any, **kwargs: Any) -> str:
         active = request_client.get() or client

@@ -24,6 +24,11 @@ DEFAULT_SCOPES: list[str] = [
     "admin:tokens",
     "assets:read",
     "assets:write",
+    "notes:read",
+    "notes:write",
+    "plans:read",
+    "plans:write",
+    "health:read",
 ]
 ALL_SCOPES = frozenset(
     {
@@ -59,6 +64,10 @@ def required_scope_for_request(method: str, path: str) -> str | None:
         return None
     if p == "/auth/me" and m == "GET":
         return "profile:read"
+    if p == "/auth/me" and m == "PATCH":
+        return "profile:read"
+    if m == "GET" and p == "/views/me/analytics":
+        return "profile:read"
     if p.startswith("/auth/agent-tokens") and m in {"GET", "POST", "DELETE"}:
         return "admin:tokens"
     if m == "GET" and (
@@ -72,6 +81,10 @@ def required_scope_for_request(method: str, path: str) -> str | None:
             return "schedule:read"
         return "workspace:read"
     if m in {"POST", "PATCH"} and "/comments" in p:
+        return "workspace:write"
+    if m in {"POST", "PATCH"} and (
+        p == "/workspaces" or p.startswith("/workspaces/")
+    ) and "/items" not in p:
         return "workspace:write"
     if m == "GET" and (p.startswith("/views/schedule") or "/items" in p):
         return "schedule:read"
@@ -88,9 +101,16 @@ def required_scope_for_request(method: str, path: str) -> str | None:
         p.startswith("/views/plans") or p.startswith("/views/plan-notifications")
     ):
         return "plans:read"
+    if m == "GET" and p.startswith("/plan-subscriptions/"):
+        return "plans:read"
     if m == "POST" and (
-        (p.startswith("/plan-templates/") and p.endswith("/subscribe"))
-        or (p.startswith("/plan-subscriptions/") and p.endswith("/import-current-period"))
+        (p.startswith("/plan-templates/") and (p.endswith("/subscribe") or p.endswith("/apply")))
+        or (
+            p.startswith("/plan-subscriptions/")
+            and (p.endswith("/import-current-period") or p.endswith("/cancel"))
+        )
+        or (p.startswith("/plan-apply-runs/") and (p.endswith("/confirm") or p.endswith("/skip")))
+        or (p.startswith("/plan-notifications/") and p.endswith("/read"))
     ):
         return "plans:write"
     if m == "GET" and p.startswith("/views/me/health"):

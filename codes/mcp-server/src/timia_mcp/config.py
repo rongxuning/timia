@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     api_base: str
     pat: str | None = None
     readonly: bool = False
-    tool_profile: ToolProfile = "p0"
+    tool_profile: ToolProfile = "full"
     timeout_seconds: int = 30
     default_timezone: str = "Asia/Shanghai"
     mcp_transport: Transport = "stdio"

@@ -32,4 +32,4 @@ description: Use when changing Timia plan templates, slots, subscribe/apply/impo
 
 列表走 `/views/plans`（发现/已导入/订阅中）和 `/views/plan-notifications`。写评论走 `/plans/{id}/comments`。
 
-MCP P1 才有 plans tools；现在不要假装 MCP 能订阅/导入。规格：`docs/superpowers/specs/2026-08-17-plan-domain-design.md`。
+MCP plans tools 在 P1/`full`：搜索、详情、加入、订阅、预览、导入、确认/跳过、取消订阅、通知。导入会创建真实任务。规格：`docs/superpowers/specs/2026-08-17-plan-domain-design.md`。

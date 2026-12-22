@@ -80,7 +80,7 @@ async def get_schedule_impl(
     workspace_id: str | None = None,
     project_id: str | None = None,
     timezone: str | None = None,
-) -> list[dict[str, Any]]:
+) -> list[dict[str, Any]] | dict[str, Any]:
     params: dict[str, Any] = {
         "view": view,
         "timezone": timezone or client._settings.default_timezone,
@@ -89,6 +89,13 @@ async def get_schedule_impl(
     if anchor is not None:
         params["anchor"] = anchor
     data = await client.request("GET", "/views/schedule/calendar", params=params)
+    if view == "year":
+        return {
+            "view": "year",
+            "year": data.get("year"),
+            "anchor": data.get("anchor"),
+            "months": data.get("months") or [],
+        }
     return extract_calendar_items(data)
 
 
@@ -131,3 +138,91 @@ async def list_priority_impl(
     params = _schedule_scope_params(scope, workspace_id, project_id)
     data = await client.request("GET", "/views/schedule/priority", params=params)
     return extract_priority_items(data)
+
+
+async def list_future_impl(
+    client: TimiaHttpClient,
+    scope: str = "me",
+    workspace_id: str | None = None,
+    project_id: str | None = None,
+    timezone: str | None = None,
+    limit: int = 10,
+    offset: int = 0,
+) -> dict[str, Any]:
+    params: dict[str, Any] = {
+        "timezone": timezone or client._settings.default_timezone,
+        "limit": limit,
+        "offset": offset,
+        **_schedule_scope_params(scope, workspace_id, project_id),
+    }
+    data = await client.request("GET", "/views/schedule/future", params=params)
+    return {
+        "items": extract_item_list(data),
+        "total": data.get("total", 0),
+        "has_more": data.get("has_more", False),
+    }
+
+
+async def get_schedule_map_impl(
+    client: TimiaHttpClient,
+    workspace_id: str | None = None,
+    project_id: str | None = None,
+    status: list[str] | None = None,
+    limit: int = 500,
+) -> dict[str, Any]:
+    params: dict[str, Any] = {"scope": "me", "limit": limit}
+    if workspace_id is not None:
+        params["workspace_id"] = workspace_id
+    if project_id is not None:
+        params["project_id"] = project_id
+    if status:
+        params["status"] = status
+    data = await client.request("GET", "/views/schedule/map", params=params)
+    items = []
+    for raw in data.get("items") or []:
+        row = trim_schedule_item(raw)
+        if "location" in raw:
+            row["location"] = raw.get("location")
+        if "location_lat" in raw:
+            row["location_lat"] = raw.get("location_lat")
+        if "location_lng" in raw:
+            row["location_lng"] = raw.get("location_lng")
+        items.append(row)
+    return {
+        "items": items,
+        "total": data.get("total", 0),
+        "truncated": data.get("truncated", False),
+    }
+
+
+async def get_schedule_swimlane_impl(
+    client: TimiaHttpClient,
+    scope: str = "me",
+    workspace_id: str | None = None,
+    project_id: str | None = None,
+    status: str | None = None,
+    limit: int = 10,
+    offset: int = 0,
+    timezone: str | None = None,
+    anchor: str | None = None,
+) -> dict[str, Any]:
+    params: dict[str, Any] = {
+        "limit": limit,
+        "offset": offset,
+        "timezone": timezone or client._settings.default_timezone,
+        **_schedule_scope_params(scope, workspace_id, project_id),
+    }
+    if status is not None:
+        params["status"] = status
+    if anchor is not None:
+        params["anchor"] = anchor
+    data = await client.request("GET", "/views/schedule/swimlane", params=params)
+    columns = {}
+    for key, rows in (data.get("columns") or {}).items():
+        columns[key] = [trim_schedule_item(row) for row in rows]
+    return {
+        "columns": columns,
+        "totals": data.get("totals") or {},
+        "has_more": data.get("has_more") or {},
+    }
+

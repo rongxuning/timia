@@ -17,4 +17,4 @@ def test_load_settings_ok(monkeypatch):
     s = load_settings()
     assert s.api_base == "http://127.0.0.1:8000"
     assert s.readonly is True
-    assert s.tool_profile == "p0"
+    assert s.tool_profile == "full"

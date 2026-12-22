@@ -11,7 +11,7 @@ description: Use when changing Timia login, JWT, refresh cookies, iOS device cha
 |------|-----------------|------|------|
 | Web | JWT `aud=timia-web` | HttpOnly cookie `timia_rt`，`POST /auth/refresh` | `codes/web`，`apiFetch` 自动刷新 |
 | iOS | JWT `aud=timia-ios` + `sid`/`did` | 设备密钥挑战 + refresh token（Keychain） | `codes/mobile/ios` |
-| Agent | 不透明 PAT `tm_pat_…` | 无 refresh；撤销即失效 | `timia-mcp` |
+| Agent | 不透明 PAT `tm_pat_…` | 无 refresh；撤销即失效 | `timia` |
 
 ## 不要做
 
@@ -23,7 +23,7 @@ description: Use when changing Timia login, JWT, refresh cookies, iOS device cha
 ## PAT
 
 - 创建：已登录 Web/iOS 调 `POST /auth/agent-tokens`（明文只返回一次）
-- 默认 scopes：`profile:read` `schedule:read/write` `workspace:read/write` `admin:tokens`
+- 默认 scopes：`profile:read` `schedule:read/write` `workspace:read/write` `admin:tokens` `assets:read/write` `notes:read/write` `plans:read/write` `health:read`
 - 未在 path→scope 表里的 REST：`403 pat_path_not_allowed`
 - 生产 MCP：每个 HTTP 请求自带 Bearer PAT，禁止进程级共享 PAT
 

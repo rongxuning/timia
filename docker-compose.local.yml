@@ -172,6 +172,7 @@ services:
       TIMIA_MCP_HOST: 0.0.0.0
       TIMIA_MCP_PORT: "8100"
       TIMIA_MCP_PATH: /mcp
+      TIMIA_TOOL_PROFILE: full
       PATH: /app/.venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
     depends_on:
       core-service:

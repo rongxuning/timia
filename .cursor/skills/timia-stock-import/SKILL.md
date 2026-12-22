@@ -9,9 +9,9 @@ description: Use when the user sends a broker holdings screenshot or asks to imp
 
 ## 0. MCP
 
-1. `GetDynamicTools`。Cursor 名通常是 `timia-mcp`。
-2. 需要：`import_stock_positions`、`get_stock_day_snapshot`；有港股且用户给了汇率时再用 `upsert_asset_fx_rate`。
-3. 没有列账户、完整持仓、series。`get_stock_day_snapshot` 要 `account_id`，且只返回最新 mark 落在该日的行。
+1. `GetDynamicTools`。Cursor 名是 `timia`。
+2. 需要：`list_assets`（拿 `account_id`）、`import_stock_positions`、`get_stock_day_snapshot`；完整持仓用 `get_stock_account`。有港股且用户给了汇率时再用 `upsert_asset_fx_rate`。
+3. `get_stock_day_snapshot` 要 `account_id`，且只返回最新 mark 落在该日的行。
 4. 导入返回的是写入后的**当前**持仓；MCP 会把本次 `recorded_at` 填进返回。已有更晚 mark 时，当前值不是这次补记的值。
 5. 命名空间缺失、discovery 失败、缺 tool、`unauthorized` / `readonly_mode` / `insufficient_scope`：**停止并说明**。不要改走网页、REST、curl 或自建通道。
 
