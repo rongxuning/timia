@@ -1283,13 +1283,14 @@ struct ScheduleHomeView: View {
         switch change {
         case .deleted(let taskID):
             removeHomeWidgetTodo(taskID)
-        case let .saved(response, workspaceId, projectId, assigneeUserId, participantUserIds):
+        case let .saved(response, workspaceId, projectId, assigneeUserId, participantUserIds, createdBy):
             let task = scheduleTaskFromEditor(
                 response,
                 workspaceId: workspaceId,
                 projectId: projectId,
                 assigneeUserId: assigneeUserId,
-                participantUserIds: participantUserIds
+                participantUserIds: participantUserIds,
+                createdBy: createdBy
             )
             noteHomeWidgetBucketMembership(task)
             patchHomeWidgetTask(task)
@@ -1303,10 +1304,16 @@ struct ScheduleHomeView: View {
         workspaceId: String,
         projectId: String,
         assigneeUserId: String?,
-        participantUserIds: [String]
+        participantUserIds: [String],
+        createdBy: UserBrief?
     ) -> ScheduleTask {
         let fallback = selectedTask?.id == response.id ? selectedTask : nil
-        let createdBy = fallback?.createdBy ?? UserBrief(id: user.id, displayName: user.displayName)
+        // A create has no opened task, so the current user is the creator.
+        // An edit must keep the loaded creator. Inventing the current user
+        // would make the default 全部 filter match after a reassignment.
+        let creator = createdBy
+            ?? fallback?.createdBy
+            ?? (fallback == nil ? UserBrief(id: user.id, displayName: user.displayName) : nil)
         return ScheduleTask(
             id: response.id,
             title: response.title,
@@ -1319,7 +1326,7 @@ struct ScheduleHomeView: View {
             completedAt: response.completedAt,
             details: response.details,
             version: response.version,
-            createdBy: createdBy,
+            createdBy: creator,
             assignee: assigneeUserId.map { userBrief($0, fallback: fallback?.assignee) },
             participants: participantUserIds.map { id in
                 userBrief(id, fallback: fallback?.participants?.first { $0.id == id })
@@ -1793,26 +1800,26 @@ struct ScheduleHomeView: View {
             return nil
         }
         do {
-            let response: ItemResponse = try await session.api.request(
-                "/workspaces/\(row.workspaceId)/projects/\(row.projectId)/items/\(row.id)",
-                response: ItemResponse.self
+            let detail: ItemDetail = try await session.api.request(
+                "/views/workspace/\(row.workspaceId)/projects/\(row.projectId)/items/\(row.id)/detail",
+                response: ItemDetail.self
             )
             return ScheduleTask(
-                id: response.id,
-                title: response.title,
-                body: response.body,
-                color: response.color,
-                status: response.status,
-                priority: response.priority,
-                startAt: response.startAt,
-                endAt: response.endAt,
-                completedAt: response.completedAt,
-                details: response.details,
-                version: response.version,
-                createdBy: nil,
-                assignee: nil,
-                participants: nil,
-                location: response.location,
+                id: detail.id,
+                title: detail.title,
+                body: detail.body,
+                color: detail.color,
+                status: detail.status,
+                priority: detail.priority,
+                startAt: detail.startAt,
+                endAt: detail.endAt,
+                completedAt: detail.completedAt,
+                details: detail.details,
+                version: detail.version,
+                createdBy: detail.createdBy,
+                assignee: detail.assignee,
+                participants: detail.participants,
+                location: detail.location,
                 workspaceId: row.workspaceId,
                 workspaceName: "",
                 projectId: row.projectId,

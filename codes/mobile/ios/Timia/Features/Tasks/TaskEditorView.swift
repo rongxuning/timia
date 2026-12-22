@@ -35,7 +35,8 @@ enum TaskEditorChange {
         workspaceId: String,
         projectId: String,
         assigneeUserId: String?,
-        participantUserIds: [String]
+        participantUserIds: [String],
+        createdBy: UserBrief?
     )
     case deleted(String)
 }
@@ -99,6 +100,7 @@ struct TaskEditorView: View {
     /// Project chosen from the voice draft. A later reload must not drop it.
     @State private var lockedParsedProjectId: String?
     @State private var creatorDisplayName = ""
+    @State private var createdBy: UserBrief?
     @State private var isCreatingWorkspace = false
     @State private var isCreatingProject = false
     @State private var errorMessage: String?
@@ -673,6 +675,7 @@ struct TaskEditorView: View {
             participantUserIds = Set((task.participants ?? []).map(\.id))
         }
         mergeMemberBriefs([task.assignee, task.createdBy].compactMap { $0 } + (task.participants ?? []))
+        createdBy = task.createdBy
         creatorDisplayName = task.createdBy?.displayName ?? ""
         if let date = Self.parse(task.startAt) { startDate = date }
         if let date = Self.parse(task.endAt) { endDate = date }
@@ -938,6 +941,9 @@ struct TaskEditorView: View {
                 participantUserIds = Set((detail.participants ?? []).map(\.id))
             }
             mergeMemberBriefs([detail.assignee, detail.createdBy].compactMap { $0 } + (detail.participants ?? []))
+            if let creator = detail.createdBy {
+                createdBy = creator
+            }
             creatorDisplayName = detail.createdBy?.displayName ?? creatorDisplayName
             await loadAttachments(
                 workspaceId: sourceWorkspaceId,
@@ -1000,7 +1006,8 @@ struct TaskEditorView: View {
                     participantUserIds: taskParticipantIdsForSave(
                         selected: participantUserIds,
                         assigneeUserId: assigneeUserId
-                    )
+                    ),
+                    createdBy: createdBy
                 )
             )
             onSaved()

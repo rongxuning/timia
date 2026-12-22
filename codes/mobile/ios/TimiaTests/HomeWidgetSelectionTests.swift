@@ -154,6 +154,40 @@ final class HomeWidgetSelectionTests: XCTestCase {
         )
     }
 
+    func testAllFilterUsesTheRealCreatorAfterReassignment() {
+        let me = "me"
+        var reassigned = peopleTask("f6", assignee: "other", participants: [])
+        reassigned.createdBy = UserBrief(id: "other", displayName: "other")
+        XCTAssertFalse(taskMatchesTodoPeopleFilter(reassigned, userId: me, filter: .all))
+
+        var mistakenCreator = reassigned
+        mistakenCreator.createdBy = UserBrief(id: me, displayName: me)
+        XCTAssertTrue(taskMatchesTodoPeopleFilter(mistakenCreator, userId: me, filter: .all))
+
+        let existing = (0..<8).map { todo("f\($0)", status: "todo") }
+        let dropped = homeWidgetDroppedIDs(
+            [],
+            taskID: "f6",
+            wasInBucket: true,
+            stillInBucket: taskMatchesTodoPeopleFilter(reassigned, userId: me, filter: .all)
+        )
+        let page = (0..<5).map { todo("f\($0)", status: "todo") }
+        let reconciled = homeWidgetIDsAfterFirstPageReload(
+            dropped: dropped,
+            pageIDs: page.map(\.id),
+            sameFilter: true
+        )
+        let merged = homeWidgetMergedBucket(
+            existing: existing,
+            loaded: page,
+            loadedIsComplete: false,
+            knownIDs: reconciled.loaded,
+            droppedIDs: reconciled.dropped
+        )
+        XCTAssertEqual(reconciled.dropped, ["f6"])
+        XCTAssertEqual(merged.map(\.id), ["f0", "f1", "f2", "f3", "f4", "f5", "f7"])
+    }
+
     func testLeavingThePeopleFilterDropsTheRowAcrossReload() {
         let me = "me"
         let assigned = peopleTask("f0", assignee: me, participants: [])
