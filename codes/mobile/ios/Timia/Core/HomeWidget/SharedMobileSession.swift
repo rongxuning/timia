@@ -2,7 +2,43 @@ import CryptoKit
 import Foundation
 import Security
 
+/// Serializes refresh across CredentialManager and HomeWidgetAPI in one process.
+/// Actor methods only acquire/release so awaiting the refresh body cannot re-enter.
+private actor RefreshMutex {
+    private var isLocked = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func withLock<T: Sendable>(_ body: @Sendable () async throws -> T) async throws -> T {
+        await acquire()
+        do {
+            let value = try await body()
+            release()
+            return value
+        } catch {
+            release()
+            throw error
+        }
+    }
+
+    private func acquire() async {
+        if !isLocked {
+            isLocked = true
+            return
+        }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    private func release() {
+        if waiters.isEmpty {
+            isLocked = false
+        } else {
+            waiters.removeFirst().resume()
+        }
+    }
+}
+
 enum SharedMobileSession {
+    private static let refreshMutex = RefreshMutex()
     static let keychainService = "online.timia.ios"
     static let accessTokenAccount = "mobile-access-token"
     static let accessTokenExpiryAccount = "mobile-access-token-expires-at"
@@ -79,7 +115,24 @@ enum SharedMobileSession {
     static func withRefreshLock<T: Sendable>(
         _ body: @Sendable () async throws -> T
     ) async throws -> T {
-        guard let directory = HomeWidgetSnapshotStore.containerURL() else {
+        try await refreshMutex.withLock {
+            try await withFileLock(body)
+        }
+    }
+
+    /// App Group container when entitlements include it; otherwise a process-local
+    /// caches directory so flock still serializes refreshes inside this process.
+    private static func refreshLockDirectory() -> URL? {
+        if let group = HomeWidgetSnapshotStore.containerURL() {
+            return group
+        }
+        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+    }
+
+    private static func withFileLock<T: Sendable>(
+        _ body: @Sendable () async throws -> T
+    ) async throws -> T {
+        guard let directory = refreshLockDirectory() else {
             return try await body()
         }
         let url = directory.appendingPathComponent("refresh.lock")
