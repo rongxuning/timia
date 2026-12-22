@@ -48,7 +48,9 @@ The project declares `xcodeVersion` 26.0 (Swift 6). The deployment target is iOS
 | `BUILD_PROVISION_PROFILE_WIDGET_BASE64` | `online.timia.ios.widget` 的 **App Store** 描述文件。Widget 的 bundle id 不同，必须单独一份 |
 | `APPLE_TEAM_ID` | `QTV9DUCAY7` |
 
-API 密钥、证书和两份描述文件要属于同一个团队。App Store Connect 应用 id 是 `6796896382`（bundle id `online.timia.ios`）。iPhone 的 App ID 要打开 HealthKit 和 HealthKit background delivery，和 `Timia/Resources/Timia.entitlements` 一致。`online.timia.ios` 与 `online.timia.ios.widget` 都要打开 App Group `group.online.timia.ios` 和 Keychain Sharing。描述文件不要用 wildcard，也不要带设备列表（那是开发或企业描述文件）。加上这两项 capability 后要重新生成两份 App Store 描述文件，并替换 `BUILD_PROVISION_PROFILE_BASE64` 与 `BUILD_PROVISION_PROFILE_WIDGET_BASE64`。安装描述文件时，CI 会检查两份 profile 都包含 App Group `group.online.timia.ios` 和 `keychain-access-groups`。新描述文件就位前，不要把需要这两项 capability 的改动推上会触发 TestFlight 的 `main`。
+API 密钥、证书和两份描述文件要属于同一个团队。App Store Connect 应用 id 是 `6796896382`（bundle id `online.timia.ios`）。iPhone 的 App ID 要打开 HealthKit 和 HealthKit background delivery，和 `Timia/Resources/Timia.entitlements` 一致。两份 App ID 都要有 Keychain Sharing；CI 安装描述文件时会检查 `keychain-access-groups`。描述文件不要用 wildcard，也不要带设备列表（那是开发或企业描述文件）。
+
+主屏幕小组件还需要 App Group 标识符 `group.online.timia.ios`（Developer → Identifiers → App Groups 创建后，挂到两个 App ID 并重做 App Store 描述文件）。ASC API 只能打开 App Groups capability，不能创建/绑定该标识符。标识符就绪前，entitlements 先不写 `application-groups`，以便 TestFlight 能签名上传；就绪后再写回 entitlement，并让 CI 重新要求 profile 含该 App Group。
 
 在 Mac 上生成 base64（换行会被去掉，带换行也可以）：
 

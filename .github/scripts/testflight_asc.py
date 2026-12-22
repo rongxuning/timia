@@ -548,14 +548,16 @@ def assert_profile_entitlements(profile: dict, keys: tuple[str, ...]) -> None:
 
 
 def assert_shared_container_entitlements(profile: dict) -> None:
-    """App and widget profiles must carry the App Group and Keychain Sharing used by home widgets."""
+    """Profiles must allow Keychain Sharing used by the app and widget.
+
+    App Group ``group.online.timia.ios`` still needs an App Group *identifier*
+    created in the Developer portal (ASC API can enable the capability but not
+    assign the group id). Until that identifier exists and profiles are
+    regenerated with it, entitlements omit ``application-groups`` so TestFlight
+    signing can proceed. When the group id is assigned, restore the entitlement
+    and require ``APP_GROUP`` here again.
+    """
     entitlements = profile.get("Entitlements") or {}
-    groups = entitlements.get("com.apple.security.application-groups") or []
-    if APP_GROUP not in groups:
-        raise AscError(
-            f"Provisioning profile {profile.get('Name', '')!r} is missing App Group {APP_GROUP}. "
-            "Enable App Groups on the App ID and regenerate the App Store profile."
-        )
     keychain_groups = entitlements.get("keychain-access-groups") or []
     if not keychain_groups:
         raise AscError(
@@ -1160,7 +1162,6 @@ def cmd_self_test(_args: argparse.Namespace) -> None:
             "application-identifier": "QTV9DUCAY7.online.timia.ios",
             "com.apple.developer.healthkit": True,
             "com.apple.developer.healthkit.background-delivery": True,
-            "com.apple.security.application-groups": ["group.online.timia.ios"],
             "keychain-access-groups": ["QTV9DUCAY7.*"],
         },
         "ExpirationDate": __import__("datetime").datetime(2099, 1, 1),
@@ -1184,7 +1185,7 @@ def cmd_self_test(_args: argparse.Namespace) -> None:
     except AscError:
         pass
     else:
-        raise SystemExit("profile without App Group and Keychain Sharing should be rejected")
+        raise SystemExit("profile without Keychain Sharing should be rejected")
     dev_profile = {
         **profile,
         "Entitlements": dict(profile["Entitlements"], **{"get-task-allow": True}),
