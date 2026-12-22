@@ -91,7 +91,8 @@ final class HomeWidgetSelectionTests: XCTestCase {
         let merged = homeWidgetMergedBucket(
             existing: existing,
             loaded: loaded,
-            loadedIsComplete: false
+            loadedIsComplete: false,
+            knownIDs: Set(loaded.map(\.id))
         )
         XCTAssertEqual(merged.map(\.id), ["f0", "f1", "f2", "f3", "f4", "f5", "f6", "f7"])
         XCTAssertEqual(merged.first?.status, "doing")
@@ -99,6 +100,49 @@ final class HomeWidgetSelectionTests: XCTestCase {
             homeWidgetMergedBucket(existing: existing, loaded: loaded, loadedIsComplete: true).map(\.id),
             loaded.map(\.id)
         )
+    }
+
+    func testMergedBucketDropsRowsRemovedFromTheLoadedPage() {
+        let existing = (0..<8).map { todo("f\($0)", status: "todo") }
+        let loaded = [
+            todo("f1", status: "todo"),
+            todo("f2", status: "todo"),
+            todo("f3", status: "todo"),
+            todo("f4", status: "todo"),
+        ]
+        let merged = homeWidgetMergedBucket(
+            existing: existing,
+            loaded: loaded,
+            loadedIsComplete: false,
+            knownIDs: ["f0", "f1", "f2", "f3", "f4"],
+            droppedIDs: ["f0"]
+        )
+        XCTAssertEqual(merged.map(\.id), ["f1", "f2", "f3", "f4", "f5", "f6", "f7"])
+    }
+
+    func testMergedBucketDropsLaterRowsMarkedRemoved() {
+        let existing = (0..<8).map { todo("f\($0)", status: "todo") }
+        let loaded = (0..<5).map { todo("f\($0)", status: "todo") }
+        let merged = homeWidgetMergedBucket(
+            existing: existing,
+            loaded: loaded,
+            loadedIsComplete: false,
+            knownIDs: Set(loaded.map(\.id)),
+            droppedIDs: ["f6"]
+        )
+        XCTAssertEqual(merged.map(\.id), ["f0", "f1", "f2", "f3", "f4", "f5", "f7"])
+    }
+
+    func testMergedBucketDoesNotReuseAnotherPeopleFilter() {
+        let existing = (0..<8).map { todo("old\($0)", status: "todo") }
+        let loaded = (0..<5).map { todo("new\($0)", status: "todo") }
+        let merged = homeWidgetMergedBucket(
+            existing: existing,
+            loaded: loaded,
+            loadedIsComplete: false,
+            sameFilter: false
+        )
+        XCTAssertEqual(merged.map(\.id), loaded.map(\.id))
     }
 
     func testPrioritySharesFollowExistingBands() {

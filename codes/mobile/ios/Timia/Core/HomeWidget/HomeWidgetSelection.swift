@@ -73,19 +73,27 @@ func homeWidgetVisibleTodos(
     return HomeWidgetTodoVisible(tasks: Array(tasks.prefix(visibleCount)), showsMore: true)
 }
 
-/// Keep a fuller widget bucket when the app has only loaded its first page.
+/// Keep widget rows the app has not loaded yet.
+/// `knownIDs` are rows this filter already loaded; missing ones were removed.
+/// `droppedIDs` are rows completed, deleted, or moved out since the last page.
+/// A different people filter must not reuse the previous bucket.
 func homeWidgetMergedBucket(
     existing: [HomeWidgetTodo],
     loaded: [HomeWidgetTodo],
     loadedIsComplete: Bool,
+    knownIDs: Set<String> = [],
+    droppedIDs: Set<String> = [],
+    sameFilter: Bool = true,
     limit: Int = 20
 ) -> [HomeWidgetTodo] {
-    if loadedIsComplete || existing.count <= loaded.count {
-        return Array(loaded.prefix(max(limit, 0)))
+    let capped = Array(loaded.prefix(max(limit, 0)))
+    if !sameFilter || loadedIsComplete {
+        return capped
     }
-    let loadedIDs = Set(loaded.map(\.id))
-    let merged = loaded + existing.filter { !loadedIDs.contains($0.id) }
-    return Array(merged.prefix(max(limit, 0)))
+    let loadedIDs = Set(capped.map(\.id))
+    let blocked = knownIDs.union(droppedIDs)
+    let tail = existing.filter { !loadedIDs.contains($0.id) && !blocked.contains($0.id) }
+    return Array((capped + tail).prefix(max(limit, 0)))
 }
 
 struct HomeWidgetPriorityShare: Equatable, Sendable {
