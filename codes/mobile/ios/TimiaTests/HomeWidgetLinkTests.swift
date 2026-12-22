@@ -13,4 +13,22 @@ final class HomeWidgetLinkTests: XCTestCase {
         )
         XCTAssertNil(HomeWidgetLink.parse(URL(string: "timia://wechat")!))
     }
+
+    func testCalendarWidgetURLsOpenMonth() {
+        XCTAssertEqual(
+            HomeWidgetLink.parse(HomeWidgetLink.calendarURL()),
+            .calendar(dayKey: nil)
+        )
+        XCTAssertEqual(
+            HomeWidgetLink.parse(HomeWidgetLink.calendarURL(dayKey: "2026-12-22")),
+            .calendar(dayKey: "2026-12-22")
+        )
+        XCTAssertEqual(
+            URLComponents(url: HomeWidgetLink.calendarURL(), resolvingAgainstBaseURL: false)?
+                .queryItems?
+                .first(where: { $0.name == "view" })?
+                .value,
+            "month"
+        )
+    }
 }

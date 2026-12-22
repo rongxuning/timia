@@ -33,6 +33,122 @@ func homeWidgetPrefix(_ tasks: [ScheduleTask], limit: Int) -> [ScheduleTask] {
     Array(tasks.prefix(max(limit, 0)))
 }
 
+/// Home-screen todo order: 未开始, 进行中, 已完成, 逾期, 未来, 待启动.
+func homeWidgetOrderedTodos(
+    today: [HomeWidgetTodo],
+    overdue: [HomeWidgetTodo],
+    future: [HomeWidgetTodo],
+    undated: [HomeWidgetTodo]
+) -> [HomeWidgetTodo] {
+    let todayTodo = today.filter { $0.status == "todo" }
+    let todayDoing = today.filter { $0.status == "doing" }
+    let todayDone = today.filter { $0.status == "done" }
+    let seen = Set((todayTodo + todayDoing + todayDone).map(\.id))
+    return todayTodo
+        + todayDoing
+        + todayDone
+        + overdue.filter { !seen.contains($0.id) }
+        + future.filter { !seen.contains($0.id) }
+        + undated.filter { !seen.contains($0.id) }
+}
+
+struct HomeWidgetTodoVisible: Equatable {
+    let tasks: [HomeWidgetTodo]
+    let showsMore: Bool
+}
+
+/// WidgetKit on iOS 17 cannot scroll. Keep `rowBudget` rows; if anything is hidden,
+/// the last row is the overflow affordance.
+func homeWidgetVisibleTodos(
+    _ tasks: [HomeWidgetTodo],
+    overflow: Int,
+    rowBudget: Int
+) -> HomeWidgetTodoVisible {
+    let budget = max(rowBudget, 0)
+    let hidden = max(overflow, 0)
+    if hidden == 0, tasks.count <= budget {
+        return HomeWidgetTodoVisible(tasks: tasks, showsMore: false)
+    }
+    let visibleCount = max(budget - 1, 0)
+    return HomeWidgetTodoVisible(tasks: Array(tasks.prefix(visibleCount)), showsMore: true)
+}
+
+/// Keep widget rows the app has not loaded yet.
+/// `knownIDs` are rows this filter already loaded; missing ones were removed.
+/// `droppedIDs` are rows completed, deleted, or moved out since the last page.
+/// A different people filter must not reuse the previous bucket.
+func homeWidgetMergedBucket(
+    existing: [HomeWidgetTodo],
+    loaded: [HomeWidgetTodo],
+    loadedIsComplete: Bool,
+    knownIDs: Set<String> = [],
+    droppedIDs: Set<String> = [],
+    sameFilter: Bool = true,
+    limit: Int = 20
+) -> [HomeWidgetTodo] {
+    let capped = Array(loaded.prefix(max(limit, 0)))
+    if !sameFilter || loadedIsComplete {
+        return capped
+    }
+    let loadedIDs = Set(capped.map(\.id))
+    let blocked = knownIDs.union(droppedIDs)
+    let tail = existing.filter { !loadedIDs.contains($0.id) && !blocked.contains($0.id) }
+    return Array((capped + tail).prefix(max(limit, 0)))
+}
+
+/// Drop a task only when it actually left a bucket. Tasks that were never in
+/// that bucket stay eligible to appear later, including beyond the first page.
+func homeWidgetDroppedIDs(
+    _ dropped: Set<String>,
+    taskID: String,
+    wasInBucket: Bool,
+    stillInBucket: Bool
+) -> Set<String> {
+    var next = dropped
+    if stillInBucket {
+        next.remove(taskID)
+    } else if wasInBucket {
+        next.insert(taskID)
+    }
+    return next
+}
+
+/// A first-page reload may move a still-valid task onto a later page.
+/// Keep explicit removals, and clear them only when the task is back on this page.
+func homeWidgetDroppedAfterReload(dropped: Set<String>, newPageIDs: Set<String>) -> Set<String> {
+    dropped.subtracting(newPageIDs)
+}
+
+struct HomeWidgetPriorityShare: Equatable, Sendable {
+    let band: SchedulePriorityBand
+    let fraction: Double
+}
+
+func homeWidgetPriorityShares(priorities: [String?]) -> [HomeWidgetPriorityShare] {
+    guard !priorities.isEmpty else { return [] }
+    var counts: [SchedulePriorityBand: Int] = [:]
+    for priority in priorities {
+        counts[SchedulePriorityAccent.band(for: priority), default: 0] += 1
+    }
+    let total = Double(priorities.count)
+    return SchedulePriorityBand.topToBottom.compactMap { band in
+        guard let count = counts[band], count > 0 else { return nil }
+        return HomeWidgetPriorityShare(band: band, fraction: Double(count) / total)
+    }
+}
+
+/// Drop trailing weeks that contain no in-month day so a 5-week month is not
+/// stretched by an empty sixth row.
+func homeWidgetVisibleMonthRows(_ cells: [HomeWidgetMonthCell]) -> [[HomeWidgetMonthCell]] {
+    var rows = stride(from: 0, to: cells.count, by: 7).map {
+        Array(cells[$0..<min($0 + 7, cells.count)])
+    }
+    while let last = rows.last, last.allSatisfy({ $0.dayNumber == nil }) {
+        rows.removeLast()
+    }
+    return rows
+}
+
 func nextHomeWidgetTodoStatus(_ status: String) -> String {
     status == "todo" || status == "doing" ? "done" : "todo"
 }

@@ -174,6 +174,15 @@ struct ScheduleHomeView: View {
     @State private var futureHasMore = false
     @State private var futureTotal = 0
     @State private var undatedTasks: [ScheduleTask] = []
+    /// First page last loaded for the widget merge. Later pages are tracked separately
+    /// so a reload of the first page does not treat still-valid later rows as removed.
+    @State private var homeWidgetFutureHeadIDs: Set<String> = []
+    @State private var homeWidgetOverdueHeadIDs: Set<String> = []
+    @State private var homeWidgetLoadedFutureIDs: Set<String> = []
+    @State private var homeWidgetLoadedOverdueIDs: Set<String> = []
+    @State private var homeWidgetDroppedFutureIDs: Set<String> = []
+    @State private var homeWidgetDroppedOverdueIDs: Set<String> = []
+    @State private var homeWidgetBucketFilter = ""
     @AppStorage("schedule.todoPeopleFilter") private var todoPeopleFilterRaw = TodoPeopleFilter.all.rawValue
     @State private var updatingTodoTaskIds: Set<String> = []
     @State private var updatingCalendarTaskIds: Set<String> = []
@@ -368,6 +377,13 @@ struct ScheduleHomeView: View {
             Task { await loadCalendar() }
         }
         .onChange(of: todoPeopleFilterRaw) { _, _ in
+            homeWidgetFutureHeadIDs = []
+            homeWidgetOverdueHeadIDs = []
+            homeWidgetLoadedFutureIDs = []
+            homeWidgetLoadedOverdueIDs = []
+            homeWidgetDroppedFutureIDs = []
+            homeWidgetDroppedOverdueIDs = []
+            homeWidgetBucketFilter = ""
             guard contentMode == .todo else { return }
             Task { await loadTodo(force: true) }
         }
@@ -1074,12 +1090,11 @@ struct ScheduleHomeView: View {
         session.pendingHomeWidgetLink = nil
         switch link {
         case .calendar(let dayKey):
+            resetMonthAnchor()
             contentMode = .calendar
+            range = .month
             if let dayKey, let date = ScheduleFormat.date(dayKey) {
                 selectedDate = date
-                range = .day
-            } else {
-                range = .month
             }
             Task { await loadCalendar() }
         case .todo(let itemID):
@@ -1087,8 +1102,7 @@ struct ScheduleHomeView: View {
             Task {
                 await loadTodo(force: true)
                 if let itemID {
-                    let pool = (todoColumns.values.flatMap { $0 }) + futureTasks + overdueTasks + undatedTasks
-                    selectedTask = pool.first { $0.id == itemID }
+                    selectedTask = await scheduleTaskForHomeWidgetLink(itemID)
                 }
             }
         }
@@ -1103,7 +1117,10 @@ struct ScheduleHomeView: View {
             overdue: overdueTasks,
             weeks: [],
             weekStartsOn: user.weekStartsOn,
-            involvement: todoPeopleFilter.involvementQueryValue
+            involvement: todoPeopleFilter.involvementQueryValue,
+            undated: undatedTasks,
+            futureTotal: futureTotal,
+            overdueTotal: overdueTotal
         )
         let built = HomeWidgetSnapshotBuilder.make(
             columns: [:],
@@ -1111,14 +1128,36 @@ struct ScheduleHomeView: View {
             overdue: overdueTasks,
             weeks: [],
             weekStartsOn: user.weekStartsOn,
-            involvement: todoPeopleFilter.involvementQueryValue
+            involvement: todoPeopleFilter.involvementQueryValue,
+            undated: undatedTasks,
+            futureTotal: futureTotal,
+            overdueTotal: overdueTotal
         )
         snapshot.signedIn = true
         snapshot.updatedAt = built.updatedAt
         snapshot.weekStartsOn = built.weekStartsOn
+        let sameFilter = snapshot.involvement == built.involvement
         snapshot.involvement = built.involvement
-        snapshot.future = built.future
-        snapshot.overdue = built.overdue
+        snapshot.future = homeWidgetMergedBucket(
+            existing: snapshot.future,
+            loaded: built.future,
+            loadedIsComplete: !futureHasMore,
+            knownIDs: homeWidgetLoadedFutureIDs,
+            droppedIDs: homeWidgetDroppedFutureIDs,
+            sameFilter: sameFilter
+        )
+        snapshot.overdue = homeWidgetMergedBucket(
+            existing: snapshot.overdue,
+            loaded: built.overdue,
+            loadedIsComplete: !overdueHasMore,
+            knownIDs: homeWidgetLoadedOverdueIDs,
+            droppedIDs: homeWidgetDroppedOverdueIDs,
+            sameFilter: sameFilter
+        )
+        snapshot.undated = built.undated
+        snapshot.futureOverflow = max(futureTotal - snapshot.future.count, 0)
+        snapshot.overdueOverflow = max(overdueTotal - snapshot.overdue.count, 0)
+        snapshot.undatedOverflow = built.undatedOverflow
         snapshot.lastError = nil
         saveAndReloadHomeWidgets(snapshot)
     }
@@ -1133,8 +1172,30 @@ struct ScheduleHomeView: View {
             rows[index].title = task.title
         }
         update(&snapshot.today)
-        update(&snapshot.future)
-        update(&snapshot.overdue)
+        syncHomeWidgetBucket(
+            &snapshot.future,
+            task: task,
+            keep: isTodoTaskFuture(task),
+            includeDate: true,
+            update: update
+        )
+        syncHomeWidgetBucket(
+            &snapshot.overdue,
+            task: task,
+            keep: isTodoTaskOverdue(task),
+            includeDate: true,
+            update: update
+        )
+        var undatedRows = snapshot.undatedTasks
+        let keepUndated = isTodoTaskUndated(task) && (task.status == "todo" || task.status == "doing")
+        syncHomeWidgetBucket(
+            &undatedRows,
+            task: task,
+            keep: keepUndated,
+            includeDate: false,
+            update: update
+        )
+        snapshot.undated = undatedRows
         for key in snapshot.monthTasksByDay.keys {
             guard var tasks = snapshot.monthTasksByDay[key],
                   let index = tasks.firstIndex(where: { $0.id == task.id }) else { continue }
@@ -1144,6 +1205,97 @@ struct ScheduleHomeView: View {
         }
         snapshot.updatedAt = Date()
         HomeWidgetSnapshotStore.save(snapshot)
+    }
+
+    private func syncHomeWidgetBucket(
+        _ rows: inout [HomeWidgetTodo],
+        task: ScheduleTask,
+        keep: Bool,
+        includeDate: Bool,
+        update: (inout [HomeWidgetTodo]) -> Void
+    ) {
+        if keep {
+            if rows.contains(where: { $0.id == task.id }) {
+                update(&rows)
+            } else {
+                rows.append(HomeWidgetSnapshotBuilder.todoRow(task, includeDate: includeDate))
+            }
+        } else {
+            rows.removeAll { $0.id == task.id }
+        }
+    }
+
+    private func rememberHomeWidgetFirstPage(futureIDs: [String], overdueIDs: [String], filter: String) {
+        if homeWidgetBucketFilter != filter {
+            homeWidgetDroppedFutureIDs = []
+            homeWidgetDroppedOverdueIDs = []
+            homeWidgetFutureHeadIDs = []
+            homeWidgetOverdueHeadIDs = []
+        }
+        homeWidgetBucketFilter = filter
+        reconcileHomeWidgetHead(
+            head: &homeWidgetFutureHeadIDs,
+            loaded: &homeWidgetLoadedFutureIDs,
+            dropped: &homeWidgetDroppedFutureIDs,
+            page: futureIDs
+        )
+        reconcileHomeWidgetHead(
+            head: &homeWidgetOverdueHeadIDs,
+            loaded: &homeWidgetLoadedOverdueIDs,
+            dropped: &homeWidgetDroppedOverdueIDs,
+            page: overdueIDs
+        )
+    }
+
+    private func reconcileHomeWidgetHead(
+        head: inout Set<String>,
+        loaded: inout Set<String>,
+        dropped: inout Set<String>,
+        page: [String]
+    ) {
+        let next = Set(page)
+        dropped = homeWidgetDroppedAfterReload(dropped: dropped, newPageIDs: next)
+        head = next
+        loaded = next
+    }
+
+    private func noteHomeWidgetBucketMembership(_ task: ScheduleTask) {
+        let snapshot = HomeWidgetSnapshotStore.load()
+        let wasFuture = homeWidgetLoadedFutureIDs.contains(task.id)
+            || futureTasks.contains(where: { $0.id == task.id })
+            || (snapshot?.future.contains(where: { $0.id == task.id }) ?? false)
+        let wasOverdue = homeWidgetLoadedOverdueIDs.contains(task.id)
+            || overdueTasks.contains(where: { $0.id == task.id })
+            || (snapshot?.overdue.contains(where: { $0.id == task.id }) ?? false)
+        homeWidgetDroppedFutureIDs = homeWidgetDroppedIDs(
+            homeWidgetDroppedFutureIDs,
+            taskID: task.id,
+            wasInBucket: wasFuture,
+            stillInBucket: isTodoTaskFuture(task)
+        )
+        homeWidgetDroppedOverdueIDs = homeWidgetDroppedIDs(
+            homeWidgetDroppedOverdueIDs,
+            taskID: task.id,
+            wasInBucket: wasOverdue,
+            stillInBucket: isTodoTaskOverdue(task)
+        )
+    }
+
+    private func removeHomeWidgetTodo(_ taskID: String) {
+        homeWidgetDroppedFutureIDs.insert(taskID)
+        homeWidgetDroppedOverdueIDs.insert(taskID)
+        homeWidgetLoadedFutureIDs.remove(taskID)
+        homeWidgetLoadedOverdueIDs.remove(taskID)
+        guard var snapshot = HomeWidgetSnapshotStore.load() else { return }
+        snapshot.today.removeAll { $0.id == taskID }
+        snapshot.future.removeAll { $0.id == taskID }
+        snapshot.overdue.removeAll { $0.id == taskID }
+        snapshot.undated = snapshot.undatedTasks.filter { $0.id != taskID }
+        for key in Array(snapshot.monthTasksByDay.keys) {
+            snapshot.monthTasksByDay[key]?.removeAll { $0.id == taskID }
+        }
+        snapshot.updatedAt = Date()
+        saveAndReloadHomeWidgets(snapshot)
     }
 
     private func publishHomeWidgetCalendar() {
@@ -1535,9 +1687,55 @@ struct ScheduleHomeView: View {
             futureHasMore = future.hasMore
             futureTotal = future.total
             undatedTasks = undated.items
+            rememberHomeWidgetFirstPage(
+                futureIDs: future.items.map(\.id),
+                overdueIDs: overdue.items.map(\.id),
+                filter: requestedFilter
+            )
             publishHomeWidgetTodos()
         } catch {
             showTip(error.localizedDescription)
+        }
+    }
+
+    private func scheduleTaskForHomeWidgetLink(_ itemID: String) async -> ScheduleTask? {
+        let pool = (todoColumns.values.flatMap { $0 }) + futureTasks + overdueTasks + undatedTasks
+        if let found = pool.first(where: { $0.id == itemID }) {
+            return found
+        }
+        guard let snapshot = HomeWidgetSnapshotStore.load(),
+              let row = (snapshot.today + snapshot.future + snapshot.overdue + snapshot.undatedTasks)
+                .first(where: { $0.id == itemID }) else {
+            return nil
+        }
+        do {
+            let response: ItemResponse = try await session.api.request(
+                "/workspaces/\(row.workspaceId)/projects/\(row.projectId)/items/\(row.id)",
+                response: ItemResponse.self
+            )
+            return ScheduleTask(
+                id: response.id,
+                title: response.title,
+                body: response.body,
+                color: response.color,
+                status: response.status,
+                priority: response.priority,
+                startAt: response.startAt,
+                endAt: response.endAt,
+                completedAt: response.completedAt,
+                details: response.details,
+                version: response.version,
+                createdBy: nil,
+                assignee: nil,
+                participants: nil,
+                location: response.location,
+                workspaceId: row.workspaceId,
+                workspaceName: "",
+                projectId: row.projectId,
+                projectName: ""
+            )
+        } catch {
+            return nil
         }
     }
 
@@ -1589,6 +1787,8 @@ struct ScheduleHomeView: View {
             )
             let existingIds = Set(overdueTasks.map(\.id))
             overdueTasks.append(contentsOf: response.items.filter { !existingIds.contains($0.id) })
+            homeWidgetLoadedOverdueIDs.formUnion(response.items.map(\.id))
+            homeWidgetDroppedOverdueIDs.subtract(response.items.map(\.id))
             overdueHasMore = response.hasMore
             overdueTotal = response.total
         } catch {
@@ -1609,6 +1809,8 @@ struct ScheduleHomeView: View {
             )
             let existingIds = Set(futureTasks.map(\.id))
             futureTasks.append(contentsOf: response.items.filter { !existingIds.contains($0.id) })
+            homeWidgetLoadedFutureIDs.formUnion(response.items.map(\.id))
+            homeWidgetDroppedFutureIDs.subtract(response.items.map(\.id))
             futureHasMore = response.hasMore
             futureTotal = response.total
         } catch {
@@ -1807,6 +2009,8 @@ struct ScheduleHomeView: View {
                 response: EmptyResponse.self
             )
             ScreenNotificationManager.shared.scheduleDidChange(api: session.api)
+            removeHomeWidgetTodo(task.id)
+            publishHomeWidgetTodos()
         } catch {
             // Reload instead of guessing column/bucket membership — a task may
             // live only in overdue/future/undated, and re-inserting into
@@ -1872,6 +2076,15 @@ struct ScheduleHomeView: View {
         if isTodoTaskOverdue(task) {
             if let index {
                 overdueTasks[index] = task
+            } else if homeWidgetLoadedOverdueIDs.contains(task.id) {
+                overdueTasks.append(task)
+                overdueTasks.sort { lhs, rhs in
+                    let left = homeWidgetParseISO(lhs.endAt) ?? homeWidgetParseISO(lhs.startAt) ?? .distantFuture
+                    let right = homeWidgetParseISO(rhs.endAt) ?? homeWidgetParseISO(rhs.startAt) ?? .distantFuture
+                    if left != right { return left < right }
+                    return lhs.id < rhs.id
+                }
+                overdueTotal += 1
             }
             return
         }
@@ -1885,6 +2098,15 @@ struct ScheduleHomeView: View {
         if isTodoTaskFuture(task) {
             if let index {
                 futureTasks[index] = task
+            } else if homeWidgetLoadedFutureIDs.contains(task.id) {
+                futureTasks.append(task)
+                futureTasks.sort { lhs, rhs in
+                    let left = homeWidgetParseISO(lhs.startAt) ?? homeWidgetParseISO(lhs.endAt) ?? .distantFuture
+                    let right = homeWidgetParseISO(rhs.startAt) ?? homeWidgetParseISO(rhs.endAt) ?? .distantFuture
+                    if left != right { return left < right }
+                    return lhs.id < rhs.id
+                }
+                futureTotal += 1
             }
             return
         }
@@ -1920,6 +2142,7 @@ struct ScheduleHomeView: View {
         updated.location = response.location
         replaceTodoTask(updated)
         ScreenNotificationManager.shared.scheduleDidChange(api: session.api)
+        noteHomeWidgetBucketMembership(updated)
         patchHomeWidgetTask(updated)
         publishHomeWidgetTodos()
     }

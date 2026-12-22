@@ -15,11 +15,12 @@ struct TimiaCalendarWidget: Widget {
 
 struct TimiaCalendarWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var colorScheme
     let entry: HomeWidgetEntry
 
     var body: some View {
         calendar
-            .widgetURL(URL(string: "timia://schedule/calendar"))
+            .widgetURL(HomeWidgetLink.calendarURL())
     }
 
     private var calendar: some View {
@@ -35,11 +36,12 @@ struct TimiaCalendarWidgetView: View {
             chipLimit: 0
         )
         let todayKey = calendarDayKey(entry.date)
-        let rows = stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<min($0 + 7, cells.count)]) }
-        return VStack(alignment: .leading, spacing: family == .systemLarge ? 6 : 3) {
+        let rows = homeWidgetVisibleMonthRows(cells)
+        let large = family == .systemLarge
+        return VStack(alignment: .leading, spacing: large ? 4 : 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(monthTitle(year: year, month: month))
-                    .font(family == .systemLarge ? .title3.weight(.bold) : .headline.weight(.bold))
+                    .font(large ? .title3.weight(.bold) : .headline.weight(.bold))
                     .foregroundStyle(Color.red)
                 Spacer(minLength: 0)
                 if !entry.snapshot.signedIn {
@@ -51,7 +53,7 @@ struct TimiaCalendarWidgetView: View {
             HStack(spacing: 0) {
                 ForEach(Array(weekdayHeaderLabels(weekStartsOn: weekStartsOn).enumerated()), id: \.offset) { _, label in
                     Text(label)
-                        .font(.system(size: family == .systemLarge ? 11 : 9, weight: .medium))
+                        .font(.system(size: large ? 11 : 9, weight: .medium))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
                 }
@@ -59,7 +61,7 @@ struct TimiaCalendarWidgetView: View {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .top, spacing: 0) {
                     ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                        dayCell(cell, todayKey: todayKey)
+                        dayCell(cell, todayKey: todayKey, large: large)
                     }
                 }
                 .frame(maxHeight: .infinity)
@@ -73,28 +75,60 @@ struct TimiaCalendarWidgetView: View {
     }
 
     @ViewBuilder
-    private func dayCell(_ cell: HomeWidgetMonthCell, todayKey: String) -> some View {
+    private func dayCell(_ cell: HomeWidgetMonthCell, todayKey: String, large: Bool) -> some View {
         let isToday = cell.dayKey == todayKey
-        let hasTasks = cell.dayKey.flatMap { entry.snapshot.monthTasksByDay[$0] }?.isEmpty == false
+        let shares = priorityShares(for: cell.dayKey)
         let content = VStack(spacing: 2) {
             if let dayNumber = cell.dayNumber {
                 Text("\(dayNumber)")
-                    .font(.system(size: family == .systemLarge ? 15 : 12, weight: isToday ? .bold : .regular))
+                    .font(.system(size: large ? 15 : 12, weight: isToday ? .bold : .regular))
                     .foregroundStyle(isToday ? Color.white : Color.primary)
-                    .frame(width: family == .systemLarge ? 24 : 18, height: family == .systemLarge ? 24 : 18)
+                    .frame(width: large ? 24 : 18, height: large ? 24 : 18)
                     .background(isToday ? Color.red : .clear, in: Circle())
-                Circle()
-                    .fill(hasTasks ? Color.red.opacity(isToday ? 0.9 : 0.75) : .clear)
-                    .frame(width: 4, height: 4)
+                priorityBar(shares, large: large)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
-        if let key = cell.dayKey, let url = URL(string: "timia://schedule/calendar?date=\(key)") {
-            Link(destination: url) { content }
+        if let key = cell.dayKey {
+            Link(destination: HomeWidgetLink.calendarURL(dayKey: key)) { content }
         } else {
             content
         }
+    }
+
+    private func priorityShares(for dayKey: String?) -> [HomeWidgetPriorityShare] {
+        guard let dayKey else { return [] }
+        let tasks = entry.snapshot.monthTasksByDay[dayKey] ?? []
+        return homeWidgetPriorityShares(priorities: tasks.map(\.priority))
+    }
+
+    @ViewBuilder
+    private func priorityBar(_ shares: [HomeWidgetPriorityShare], large: Bool) -> some View {
+        let height: CGFloat = large ? 4 : 3
+        let width: CGFloat = large ? 18 : 14
+        if shares.isEmpty {
+            Color.clear.frame(width: width, height: height)
+        } else {
+            HStack(spacing: 0) {
+                ForEach(Array(shares.enumerated()), id: \.offset) { _, share in
+                    Rectangle()
+                        .fill(priorityColor(share.band))
+                        .frame(width: max(width * share.fraction, 1))
+                }
+            }
+            .frame(width: width, height: height, alignment: .leading)
+            .clipShape(Capsule())
+        }
+    }
+
+    private func priorityColor(_ band: SchedulePriorityBand) -> Color {
+        Color(
+            hex: SchedulePriorityAccent.palette(
+                for: band,
+                isDark: colorScheme == .dark
+            ).accent
+        )
     }
 
     private func monthTitle(year: Int, month: Int) -> String {

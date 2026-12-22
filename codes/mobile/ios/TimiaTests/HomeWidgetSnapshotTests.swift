@@ -37,5 +37,32 @@ final class HomeWidgetSnapshotTests: XCTestCase {
         XCTAssertFalse(preview.today.isEmpty)
         XCTAssertFalse(preview.monthTasksByDay.isEmpty)
         XCTAssertEqual(preview.month, Calendar.current.component(.month, from: Date()))
+        XCTAssertEqual(preview.undatedTasks.map(\.id), ["preview-undated"])
+    }
+
+    func testBuilderKeepsUndatedAfterFuture() {
+        let snapshot = HomeWidgetSnapshotBuilder.make(
+            columns: [
+                "todo": [homeWidgetTestTask("today", status: "todo")],
+                "doing": [],
+                "done": [],
+            ],
+            future: [homeWidgetTestTask("future", status: "todo")],
+            overdue: [homeWidgetTestTask("overdue", status: "todo")],
+            weeks: [],
+            weekStartsOn: 1,
+            involvement: "any",
+            undated: [homeWidgetTestTask("undated", status: "todo")]
+        )
+        XCTAssertEqual(snapshot.undatedTasks.map(\.id), ["undated"])
+        XCTAssertEqual(
+            homeWidgetOrderedTodos(
+                today: snapshot.today,
+                overdue: snapshot.overdue,
+                future: snapshot.future,
+                undated: snapshot.undatedTasks
+            ).map(\.id),
+            ["today", "overdue", "future", "undated"]
+        )
     }
 }

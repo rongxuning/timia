@@ -131,6 +131,15 @@ enum HomeWidgetAPI {
             path: "/views/schedule/overdue",
             query: bucketQuery(involvement: involvement, timezone: timezone)
         )
+        async let undated: ScheduleUndated = request(
+            baseURL: baseURL,
+            token: token,
+            path: "/views/schedule/undated",
+            query: [
+                URLQueryItem(name: "scope", value: "me"),
+                URLQueryItem(name: "involvement", value: involvement),
+            ]
+        )
         let swimlaneColumns = try await swimlane
         let columns = try await todayColumns(
             baseURL: baseURL,
@@ -140,14 +149,19 @@ enum HomeWidgetAPI {
             involvement: involvement,
             initial: swimlaneColumns
         )
+        let futurePage = try await future
+        let overduePage = try await overdue
         return HomeWidgetSnapshotBuilder.make(
             columns: columns,
-            future: try await future.items,
-            overdue: try await overdue.items,
+            future: futurePage.items,
+            overdue: overduePage.items,
             weeks: try await month.weeks ?? [],
             weekStartsOn: weekStartsOn,
             involvement: involvement,
             totals: swimlaneColumns.totals,
+            undated: try await undated.items,
+            futureTotal: futurePage.total,
+            overdueTotal: overduePage.total,
             now: now,
             calendar: calendar
         )
@@ -203,13 +217,13 @@ enum HomeWidgetAPI {
             URLQueryItem(name: "scope", value: "me"),
             URLQueryItem(name: "timezone", value: timezone),
             URLQueryItem(name: "involvement", value: involvement),
-            URLQueryItem(name: "limit", value: "3"),
+            URLQueryItem(name: "limit", value: "20"),
             URLQueryItem(name: "offset", value: "0"),
         ]
     }
 
     private static func find(_ id: String, in snapshot: HomeWidgetSnapshot) -> HomeWidgetTodo? {
-        (snapshot.today + snapshot.future + snapshot.overdue).first { $0.id == id }
+        (snapshot.today + snapshot.future + snapshot.overdue + snapshot.undatedTasks).first { $0.id == id }
     }
 
     private static func apply(
@@ -228,6 +242,9 @@ enum HomeWidgetAPI {
         update(&snapshot.today)
         update(&snapshot.future)
         update(&snapshot.overdue)
+        var undated = snapshot.undatedTasks
+        update(&undated)
+        snapshot.undated = undated
         for key in snapshot.monthTasksByDay.keys {
             guard var tasks = snapshot.monthTasksByDay[key],
                   let index = tasks.firstIndex(where: { $0.id == taskID }) else { continue }
