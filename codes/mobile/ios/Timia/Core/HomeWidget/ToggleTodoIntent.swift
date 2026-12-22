@@ -2,7 +2,7 @@ import AppIntents
 import Foundation
 
 struct ToggleTodoIntent: AppIntent {
-    static var title: LocalizedStringResource = "切换待办完成状态"
+    static let title: LocalizedStringResource = "切换待办完成状态"
 
     @Parameter(title: "任务")
     var taskID: String

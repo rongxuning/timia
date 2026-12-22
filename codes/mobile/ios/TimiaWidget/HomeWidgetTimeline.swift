@@ -1,8 +1,21 @@
 import WidgetKit
 
-struct HomeWidgetEntry: TimelineEntry {
+struct HomeWidgetEntry: TimelineEntry, Sendable {
     let date: Date
     let snapshot: HomeWidgetSnapshot
+}
+
+/// WidgetKit completion handlers are not Sendable; box them for Swift 6 Task hops.
+private final class TimelineCompletionBox: @unchecked Sendable {
+    private let completion: (Timeline<HomeWidgetEntry>) -> Void
+
+    init(_ completion: @escaping (Timeline<HomeWidgetEntry>) -> Void) {
+        self.completion = completion
+    }
+
+    func call(_ timeline: Timeline<HomeWidgetEntry>) {
+        completion(timeline)
+    }
 }
 
 struct HomeWidgetProvider: TimelineProvider {
@@ -20,10 +33,11 @@ struct HomeWidgetProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<HomeWidgetEntry>) -> Void) {
+        let finish = TimelineCompletionBox(completion)
         Task {
             let snapshot = await HomeWidgetAPI.refreshSnapshot()
             let next = HomeWidgetReload.nextDate(after: Date())
-            completion(
+            finish.call(
                 Timeline(
                     entries: [HomeWidgetEntry(date: Date(), snapshot: snapshot)],
                     policy: .after(next)

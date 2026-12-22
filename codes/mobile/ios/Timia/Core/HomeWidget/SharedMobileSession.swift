@@ -76,7 +76,9 @@ enum SharedMobileSession {
         }
     }
 
-    static func withRefreshLock<T>(_ body: () async throws -> T) async throws -> T {
+    static func withRefreshLock<T: Sendable>(
+        _ body: @Sendable () async throws -> T
+    ) async throws -> T {
         guard let directory = HomeWidgetSnapshotStore.containerURL() else {
             return try await body()
         }
